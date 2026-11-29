@@ -1,5 +1,6 @@
 package com.example.telegramplayer
 
+import com.lagradost.cloudstream3.R
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface

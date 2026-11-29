@@ -1,5 +1,6 @@
 package com.example.telegramplayer
 
+import com.lagradost.cloudstream3.R
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
