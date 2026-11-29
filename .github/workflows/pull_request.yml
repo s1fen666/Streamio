@@ -77,7 +77,7 @@ jobs:
         git push origin refs/tags/pre-release --force
 
     - name: Publish direct APK download
-      if: success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      if: success() && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       uses: softprops/action-gh-release@v2
       with:
         tag_name: pre-release
