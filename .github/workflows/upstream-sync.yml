@@ -15,6 +15,11 @@ on:
         required: false
         type: boolean
         default: false
+      test_adaptation:
+        description: "Run a read-only AI adaptation audit and upload its report"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -88,6 +93,80 @@ jobs:
             exit 1
           fi
           echo "Copilot CLI authentication and one model request succeeded."
+
+      - name: Run read-only AI adaptation test
+        if: inputs.test_adaptation == true
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          COPILOT_AUTO_UPDATE: "false"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${COPILOT_GITHUB_TOKEN:-}" ]]; then
+            echo "::error::Missing COPILOT_GITHUB_TOKEN repository Actions secret."
+            exit 1
+          fi
+          npm install --global @github/copilot
+          copilot --version
+
+          prompt="$(cat <<'PROMPT'
+          Perform a READ-ONLY engineering adaptation audit of this Streamio repository.
+          Do not edit, create, delete, stage, commit, push, or publish any repository file.
+          Do not run Gradle builds or tests. You may only inspect files and git history.
+
+          Treat this as a simulated upstream CloudStream update, not a real merge:
+          1. Assume upstream refactors the full-screen player's control initialization and rotation handling.
+          2. Assume upstream changes the downloader's HTTP byte-range response handling and retry flow.
+          Analyze how Streamio should adapt while preserving its custom behavior.
+
+          Inspect the actual repository source before making claims. Pay particular attention,
+          where present, to Telegram integration, sleep timer persistence for both players,
+          PiP, rotation, player-controls lock, screen-lock integration, and downloader range
+          validation/retry logic. Identify exact file paths and relevant symbols from the source.
+          Do not claim a feature exists unless source evidence supports it.
+
+          Return a concise Markdown report with these exact headings:
+          # Streamio AI Adaptation Test
+          ## Repository inspection
+          ## Simulated upstream changes
+          ## Streamio features at risk
+          ## Recommended adaptation plan
+          ## Validation gates
+          ## Result
+
+          For each risk, name the concrete file(s)/symbol(s), explain the possible regression,
+          and propose a safe adaptation approach. Separate verified source observations from
+          assumptions in the simulation. Include a clear pass/fail verdict on whether you found
+          enough source context to propose a responsible adaptation. If a relevant feature or
+          symbol cannot be located, say so explicitly rather than guessing.
+          PROMPT
+          )"
+
+          response="$(timeout 8m copilot -p "$prompt" -s --no-ask-user \
+            --allow-tool=read \
+            --allow-tool=grep \
+            --allow-tool=glob \
+            --allow-tool='shell(git status)' \
+            --allow-tool='shell(git log:*)' \
+            --allow-tool='shell(git show:*)' \
+            --allow-tool='shell(git diff:*)')"
+
+          if [[ -z "$response" ]]; then
+            echo "::error::Copilot returned an empty adaptation audit."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/streamio-ai-test"
+          printf '%s\\n' "$response" > "$RUNNER_TEMP/streamio-ai-test/copilot-adaptation-test.md"
+          echo "Read-only Copilot adaptation audit completed."
+
+      - name: Upload AI adaptation test report
+        if: inputs.test_adaptation == true && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamio-copilot-adaptation-test
+          path: ${{ runner.temp }}/streamio-ai-test/copilot-adaptation-test.md
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Run GitHub Copilot CLI to adapt Streamio
         if: steps.sync.outputs.updated == 'true'
