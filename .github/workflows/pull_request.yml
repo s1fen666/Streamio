@@ -1,4 +1,5 @@
 name: Artifact Build
+# Trigger validation after enabling Actions on the fork.
 
 on:
   pull_request:
