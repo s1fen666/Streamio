@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -48,3 +48,18 @@ jobs:
           app/build/reports/lint-results-prereleaseDebug.html
           app/build/intermediates/lint_intermediate_text_report/prereleaseDebug/lintReportPrereleaseDebug/lint-results-prereleaseDebug.txt
         if-no-files-found: warn
+
+    - name: Prepare direct APK
+      if: success() && github.event_name == 'workflow_dispatch'
+      run: |
+        mkdir -p release
+        cp app/build/outputs/apk/prerelease/debug/*.apk release/Streamio.apk
+
+    - name: Publish direct APK download
+      if: success() && github.event_name == 'workflow_dispatch'
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: streamio-build-${{ github.run_number }}
+        name: Streamio build ${{ github.run_number }}
+        prerelease: true
+        files: release/Streamio.apk
