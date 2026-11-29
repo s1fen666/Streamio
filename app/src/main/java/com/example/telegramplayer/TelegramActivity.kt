@@ -215,6 +215,10 @@ class TelegramActivity : FragmentActivity() {
         val existing = TelegramSession.client
         if (existing != null) {
             td = existing
+            // A client restored from TelegramSession must also be attached to the
+            // streaming data source; otherwise playback fails after reopening the
+            // Telegram screen even though the account is already connected.
+            TdStreamAccess.attach(existing)
             if (TelegramSession.ready && TelegramSession.cachedChats != null) {
                 cachedChats = TelegramSession.cachedChats!!
                 hasCachedChats = true
