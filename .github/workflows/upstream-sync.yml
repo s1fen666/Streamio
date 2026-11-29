@@ -156,7 +156,7 @@ jobs:
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/streamio-ai-test"
-          printf '%s\\n' "$response" > "$RUNNER_TEMP/streamio-ai-test/copilot-adaptation-test.md"
+          printf '%s\n' "$response" > "$RUNNER_TEMP/streamio-ai-test/copilot-adaptation-test.md"
           echo "Read-only Copilot adaptation audit completed."
 
       - name: Upload AI adaptation test report
