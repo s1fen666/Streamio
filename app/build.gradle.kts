@@ -215,6 +215,9 @@ android {
 }
 
 dependencies {
+    implementation("io.github.tdlib-android:core:0.1.1")
+    implementation("io.github.tdlib-android:ktx:0.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.json)
