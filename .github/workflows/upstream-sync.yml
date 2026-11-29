@@ -101,7 +101,13 @@ jobs:
               *) echo "::error::Copilot changed a protected path: $path"; exit 1 ;;
             esac
           done < <(git status --porcelain | sed -E 's/^...//')
-          git add -A -- app/src/main/java app/src/main/res app/src/test upstream-ai-adaptation.md upstream-adaptation-report.md
+          git add -A
+          while IFS= read -r path; do
+            case "$path" in
+              app/src/main/java/*|app/src/main/res/*|app/src/test/*|upstream-ai-adaptation.md) ;;
+              *) echo "::error::Staged path is outside the AI adaptation allowlist: $path"; exit 1 ;;
+            esac
+          done < <(git diff --cached --name-only)
           git diff --cached --check
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
