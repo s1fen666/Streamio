@@ -59,10 +59,10 @@ jobs:
         cp app/build/outputs/apk/prerelease/debug/*.apk release/Streamio.apk
 
     - name: Publish direct APK download
-      if: success() && github.event_name == 'workflow_dispatch'
+      if: success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       uses: softprops/action-gh-release@v2
       with:
-        tag_name: streamio-build-${{ github.run_number }}
-        name: Streamio build ${{ github.run_number }}
+        tag_name: pre-release
+        name: Streamio updates
         prerelease: true
         files: release/Streamio.apk
