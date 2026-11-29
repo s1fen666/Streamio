@@ -1,5 +1,5 @@
 name: Artifact Build
-# Trigger validation after enabling Actions on the fork.
+# Build validation for the Streamio fork.
 
 on:
   pull_request:
