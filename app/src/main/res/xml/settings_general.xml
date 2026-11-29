@@ -37,7 +37,7 @@
             app:showSeekBarValue="true" />
 
         <SeekBarPreference
-            android:defaultValue="3"
+            android:defaultValue="4"
             android:icon="@drawable/arrow_and_edge_24px"
             android:key="@string/download_concurrent_key"
             android:max="10"
