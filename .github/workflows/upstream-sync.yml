@@ -60,6 +60,12 @@ jobs:
           echo "updated=true" >> "$GITHUB_OUTPUT"
           echo "merged_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Verify Streamio feature contract
+        if: steps.sync.outputs.updated == 'true'
+        run: |
+          set -euo pipefail
+          bash scripts/verify-streamio-features.sh
+
       - name: Set up JDK 17
         if: steps.sync.outputs.updated == 'true'
         uses: actions/setup-java@v5
