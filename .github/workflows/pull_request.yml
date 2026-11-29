@@ -2,8 +2,6 @@ name: Artifact Build
 
 on:
   pull_request:
-  push:
-    branches: [streamio]
   workflow_dispatch:
 
 permissions:
@@ -31,8 +29,6 @@ jobs:
         cache-read-only: false
 
     - name: Ensure binary compatibility
-      # This is to ensure that your code is backwards compatible.
-      # If this fails you need to add a @Prerelease annotation to new code.
       run: ./gradlew library:checkKotlinAbi
 
     - name: Run Gradle
