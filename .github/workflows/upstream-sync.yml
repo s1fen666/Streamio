@@ -63,6 +63,52 @@ jobs:
           echo "updated=true" >> "$GITHUB_OUTPUT"
           echo "merged_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Run GitHub Copilot CLI to adapt Streamio
+        if: steps.sync.outputs.updated == 'true'
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          COPILOT_AUTO_UPDATE: "false"
+        run: |
+          set -euo pipefail
+          if [[ -z "${COPILOT_GITHUB_TOKEN:-}" ]]; then
+            echo "::error::Missing COPILOT_GITHUB_TOKEN. Add a fine-grained personal access token with the Copilot Requests account permission to repository Actions secrets."
+            exit 1
+          fi
+          npm install --global @github/copilot
+          copilot --version
+          prompt="$(cat .github/prompts/streamio-upstream-adaptation.md)"
+          copilot -p "$prompt" \
+            --allow-tool=read \
+            --allow-tool=write \
+            --allow-tool=grep \
+            --allow-tool=glob \
+            --allow-tool='shell(git diff:*)' \
+            --allow-tool='shell(git show:*)' \
+            --allow-tool='shell(git status)' \
+            --allow-tool='shell(git log:*)' \
+            --allow-tool='shell(./gradlew:*)' \
+            --no-ask-user
+
+      - name: Validate AI adaptation scope and commit
+        if: steps.sync.outputs.updated == 'true'
+        run: |
+          set -euo pipefail
+          git status --short
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            case "$path" in
+              app/src/main/java/*|app/src/main/res/*|app/src/test/*|upstream-ai-adaptation.md|upstream-adaptation-report.md) ;;
+              *) echo "::error::Copilot changed a protected path: $path"; exit 1 ;;
+            esac
+          done < <(git status --porcelain | sed -E 's/^...//')
+          git add -A -- app/src/main/java app/src/main/res app/src/test upstream-ai-adaptation.md upstream-adaptation-report.md
+          git diff --cached --check
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Apply Copilot adaptation for upstream CloudStream"
+          fi
+
       - name: Adapt and validate upstream changes
         if: steps.sync.outputs.updated == 'true'
         run: |
