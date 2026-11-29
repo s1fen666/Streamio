@@ -233,7 +233,7 @@ class SettingsUpdates : BasePreferenceFragmentCompat() {
                     if (activity?.runAutoUpdate(false) == false) {
                         activity?.runOnUiThread {
                             showToast(
-                                R.string.no_update_found,
+                                "У вас встановлена остання версія Streamio",
                                 Toast.LENGTH_SHORT
                             )
                         }
