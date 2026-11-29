@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3.ui.settings
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.content.Intent
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Toast
@@ -11,6 +12,8 @@ import androidx.core.content.edit
 import androidx.core.os.ConfigurationCompat
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
+import androidx.preference.Preference
+import com.example.telegramplayer.TelegramActivity
 import com.fasterxml.jackson.annotation.JsonAlias
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.APIHolder.allProviders
@@ -278,6 +281,17 @@ class SettingsGeneral : BasePreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         hideKeyboard()
         setPreferencesFromResource(R.xml.settings_general, rootKey)
+
+        // Streamio extension: open the Telegram media library without replacing CloudStream navigation.
+        preferenceScreen.addPreference(Preference(requireContext()).apply {
+            key = "streamio_telegram_entry"
+            title = "Telegram"
+            summary = "Перегляд відео з Telegram та локальна бібліотека"
+            setOnPreferenceClickListener {
+                startActivity(Intent(requireContext(), TelegramActivity::class.java))
+                true
+            }
+        })
         val settingsManager = PreferenceManager.getDefaultSharedPreferences(requireContext())
 
 
