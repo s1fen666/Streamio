@@ -1461,9 +1461,11 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                     ctx.getString(R.string.compressor_enabled_key),
                     false
                 )
+                // Keep the rotate control available by default so users can
+                // switch between portrait and landscape in the fullscreen player.
                 playerRotateEnabled = settingsManager.getBoolean(
                     ctx.getString(R.string.rotate_video_key),
-                    false
+                    true
                 )
                 playerResizeEnabled =
                     settingsManager.getBoolean(
