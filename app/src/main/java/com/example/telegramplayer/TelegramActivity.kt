@@ -74,7 +74,7 @@ class TelegramActivity : FragmentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0xFF100B20.toInt()
         window.navigationBarColor = 0xFF100B20.toInt()
-        val root = LinearLayout(this).apply { orientation = 1; setBackgroundColor(0xFF0B0716.toInt()) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF0B0716.toInt()) }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(0, bars.top, 0, bars.bottom)
