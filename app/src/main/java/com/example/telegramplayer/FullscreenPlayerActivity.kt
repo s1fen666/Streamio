@@ -748,8 +748,8 @@ class FullscreenPlayerActivity : ComponentActivity() {
         sleepTimer?.cancel()
         timerButton.text = String.format(Locale.US, "%02d:00", minutes)
         sleepTimer = PlaybackSleepTimer(
-            onTick = { remaining -> timerButton.text = remaining },
-            onFinish = {
+            onTimerTick = { remaining -> timerButton.text = remaining },
+            onTimerFinished = {
                 player?.pause()
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 timerButton.text = "Таймер"

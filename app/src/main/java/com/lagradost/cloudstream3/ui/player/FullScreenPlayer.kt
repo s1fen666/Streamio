@@ -515,8 +515,8 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             .setPositiveButton("Запустити") { _, _ ->
                 sleepTimer?.cancel()
                 sleepTimer = com.lagradost.cloudstream3.utils.PlaybackSleepTimer(
-                    onTick = { remaining -> playerBinding?.playerSleepTimerBtt?.text = remaining },
-                    onFinish = {
+                    onTimerTick = { remaining -> playerBinding?.playerSleepTimerBtt?.text = remaining },
+                    onTimerFinished = {
                         player.handleEvent(CSPlayerEvent.Pause)
                         playerBinding?.playerSleepTimerBtt?.text = "Таймер сну"
                         android.widget.Toast.makeText(
