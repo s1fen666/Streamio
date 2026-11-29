@@ -271,6 +271,8 @@ class FullscreenPlayerActivity : ComponentActivity() {
         speedButton = videoView.findViewById<TextView>(R.id.player_speed_btt) ?: speedButton
         timerButton = videoView.findViewById<TextView>(R.id.player_sleep_timer_btt) ?: timerButton
         titleView = videoView.findViewById<TextView>(R.id.player_video_title) ?: titleView
+        titleView.text = intent.getStringExtra("video_title")?.takeIf { it.isNotBlank() } ?: "Зараз відтворюється"
+        speedButton.text = "1.0×"
         videoView.findViewById<View>(R.id.player_rew)?.setOnClickListener { seekBy(-10) }
         videoView.findViewById<View>(R.id.player_ffwd)?.setOnClickListener { seekBy(10) }
         videoView.findViewById<View>(R.id.player_lock)?.setOnClickListener { toggleScreenLock() }
