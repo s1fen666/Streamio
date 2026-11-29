@@ -488,7 +488,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     override fun onDestroy() {
-        sleepTimer?.cancel()
+        sleepTimer?.pause()
         sleepTimer = null
         playerHostView?.exitFullscreen()
         super.onDestroy()
@@ -517,6 +517,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 StreamioScreenLocker.requestAdmin(act)
                 sleepTimer?.cancel()
                 sleepTimer = com.lagradost.cloudstream3.utils.PlaybackSleepTimer(
+                    act, "cloudstream",
                     onTimerTick = { remaining -> playerBinding?.playerSleepTimerBtt?.text = remaining },
                     onTimerFinished = {
                         player.handleEvent(CSPlayerEvent.Pause)
@@ -1632,6 +1633,22 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         // init UI
         try {
             uiReset()
+            activity?.let { act ->
+                sleepTimer = com.lagradost.cloudstream3.utils.PlaybackSleepTimer(
+                    act, "cloudstream",
+                    onTimerTick = { remaining -> playerBinding?.playerSleepTimerBtt?.text = remaining },
+                    onTimerFinished = {
+                        player.handleEvent(CSPlayerEvent.Pause)
+                        val screenLocked = StreamioScreenLocker.lockNow(act)
+                        playerBinding?.playerSleepTimerBtt?.text = getString(R.string.player_sleep_timer)
+                        if (!screenLocked) android.widget.Toast.makeText(
+                            act, "Відео зупинено. Щоб вимикати екран, дозволь Streamio блокувати пристрій у налаштуваннях адміністратора.",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        sleepTimer = null
+                    }
+                ).also { it.restore() }
+            }
         } catch (e: Exception) {
             logError(e)
         }
