@@ -105,6 +105,9 @@ class FullscreenPlayerActivity : ComponentActivity() {
         // the status/navigation bar and display-cutout safe areas.
 
         videoView = layoutInflater.inflate(R.layout.player_view_texture, root, false) as PlayerView
+        // The shared CloudStream controller includes a download-progress card that is not used by Telegram playback.
+        // Hide it here so its empty dark card and blue progress line do not cover the video.
+        videoView.findViewById<View>(R.id.download_both_header)?.visibility = View.GONE
         videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         videoView.setBackgroundColor(Color.BLACK)
         videoView.setShutterBackgroundColor(Color.BLACK)
