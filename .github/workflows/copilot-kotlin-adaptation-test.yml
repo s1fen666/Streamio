@@ -1,0 +1,107 @@
+name: Copilot Kotlin Adaptation Sandbox
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copilot-kotlin-adaptation-sandbox
+  cancel-in-progress: false
+
+jobs:
+  kotlin-adaptation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated test branch
+        uses: actions/checkout@v6
+        with:
+          ref: copilot-kotlin-adaptation-test
+          fetch-depth: 0
+
+      - name: Verify isolated test fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f app/src/test/java/com/lagradost/cloudstream3/StreamioUpstreamPlayerApiFixture.kt
+          test -f app/src/test/java/com/lagradost/cloudstream3/StreamioUpstreamPlayerApiAdaptationTest.kt
+          echo "Running only against the dedicated sandbox branch."
+
+      - name: Run Copilot Kotlin adaptation
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          COPILOT_AUTO_UPDATE: "false"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${COPILOT_GITHUB_TOKEN:-}" ]]; then
+            echo "::error::Missing COPILOT_GITHUB_TOKEN repository Actions secret."
+            exit 1
+          fi
+          npm install --global @github/copilot
+          copilot --version
+
+          prompt="$(cat <<'PROMPT'
+          You are performing a real, isolated Kotlin source adaptation exercise.
+          Inspect these two test files:
+          - app/src/test/java/com/lagradost/cloudstream3/StreamioUpstreamPlayerApiFixture.kt
+          - app/src/test/java/com/lagradost/cloudstream3/StreamioUpstreamPlayerApiAdaptationTest.kt
+
+          The fixture models an upstream API refactor. The old interface LegacyPlayerCallbacks
+          with controlsReady() and rotationChanged(Boolean) has been replaced upstream by
+          PlayerLifecycleListener with onPlayerControlsInitialized() and
+          onOrientationLockChanged(locked: Boolean).
+
+          Adapt StreamioUpstreamPlayerApiFixture.kt to the new API while preserving the
+          StreamioPlayerIntegration state behavior. The contract test must pass:
+          controlsInitialized becomes true after onPlayerControlsInitialized(), and
+          rotationLocked reflects the Boolean passed to onOrientationLockChanged().
+
+          You MUST edit only StreamioUpstreamPlayerApiFixture.kt. Do not edit the test,
+          production source, Gradle files, workflows, dependencies, manifests, or any other
+          file. Do not commit, push, publish, or change branches. Do not claim tests passed;
+          the workflow will run them after you finish. If uncertain, explain the blocker.
+          PROMPT
+          )"
+
+          response="$(timeout 8m copilot -p "$prompt" -s --no-ask-user             --allow-tool=read             --allow-tool=write             --allow-tool=grep             --allow-tool=glob             --allow-tool='shell(git diff:*)'             --allow-tool='shell(git status)'             --allow-tool='shell(git show:*)')"
+          mkdir -p "$RUNNER_TEMP/copilot-kotlin-test"
+          printf '%s\n' "$response" > "$RUNNER_TEMP/copilot-kotlin-test/copilot-response.md"
+          test -s "$RUNNER_TEMP/copilot-kotlin-test/copilot-response.md"
+
+      - name: Enforce sandbox change allowlist
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed="$(git status --porcelain | sed -E 's/^...//')"
+          printf '%s\n' "$changed"
+          test "$changed" = "app/src/test/java/com/lagradost/cloudstream3/StreamioUpstreamPlayerApiFixture.kt" || {
+            echo "::error::Copilot changed an unexpected file or did not change the fixture."
+            exit 1
+          }
+          git diff --check
+          git diff -- app/src/test/java/com/lagradost/cloudstream3/StreamioUpstreamPlayerApiFixture.kt > "$RUNNER_TEMP/copilot-kotlin-test/adaptation.patch"
+          test -s "$RUNNER_TEMP/copilot-kotlin-test/adaptation.patch"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Run Kotlin adaptation contract test
+        run: ./gradlew :app:testPrereleaseDebugUnitTest --no-daemon
+
+      - name: Upload adaptation patch and Copilot response
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: copilot-kotlin-adaptation-result
+          path: |
+            ${{ runner.temp }}/copilot-kotlin-test/
+          if-no-files-found: warn
+          retention-days: 7
