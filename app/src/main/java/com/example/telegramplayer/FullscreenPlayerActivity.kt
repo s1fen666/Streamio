@@ -279,6 +279,10 @@ class FullscreenPlayerActivity : ComponentActivity() {
         videoView.findViewById<View>(R.id.player_rotate_btt)?.setOnClickListener { toggleOrientation() }
         videoView.findViewById<View>(R.id.player_resize_btt)?.setOnClickListener { toggleResize() }
         videoView.findViewById<View>(R.id.player_tracks_btt)?.setOnClickListener { chooseSubtitleTrack() }
+        videoView.findViewById<View>(R.id.player_sources_btt)?.apply {
+            (this as? TextView)?.text = "⋮"
+            setOnClickListener { showMoreOptions() }
+        }
         ViewCompat.requestApplyInsets(root)
 
         val subtitleArray = runCatching {
@@ -413,7 +417,11 @@ class FullscreenPlayerActivity : ComponentActivity() {
         val buffering = player?.playbackState == Player.STATE_BUFFERING
         progressIndicator.visibility = if (buffering) View.VISIBLE else View.GONE
         playButton.visibility = if (buffering) View.INVISIBLE else View.VISIBLE
-        if (!buffering) playButton.text = if (player?.isPlaying == true) "Ⅱ" else "▶"
+        cloudPlayButton?.visibility = if (buffering) View.INVISIBLE else View.VISIBLE
+        if (!buffering) {
+            playButton.text = if (player?.isPlaying == true) "Ⅱ" else "▶"
+            cloudPlayButton?.setImageResource(if (player?.isPlaying == true) R.drawable.netflix_pause else R.drawable.netflix_play)
+        }
     }
 
     private fun toggleScreenLock() {
@@ -421,7 +429,9 @@ class FullscreenPlayerActivity : ComponentActivity() {
         if (screenLocked) {
             savePlaybackPosition(true)
             handler.removeCallbacks(hideTask)
-            overlay.visibility = View.GONE
+            videoView.hideController()
+            overlay.visibility = View.VISIBLE
+            overlay.alpha = 1f
             lockBadge.visibility = View.VISIBLE
             Toast.makeText(this, "Екран заблоковано. Натисни на верхню плашку для розблокування.", Toast.LENGTH_SHORT).show()
         } else {
