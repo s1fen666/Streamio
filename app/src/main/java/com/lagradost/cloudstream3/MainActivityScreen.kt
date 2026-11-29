@@ -64,7 +64,7 @@ object MainActivityScreen : Screen {
                 remoteContentType = APK_CONTENT_TYPE,
                 versionName = BuildConfig.VERSION_NAME,
                 isPrerelease = BuildConfig.FLAVOR == "prerelease",
-                isDebug = BuildConfig.DEBUG,
+                isDebug = BuildConfig.DEBUG && !BuildConfig.APPLICATION_ID.startsWith("com.s1fen666.streamio"),
                 buildSha = activity.currentCommitHash(),
                 settings = settings,
                 updater = ApkUpdater,
