@@ -858,7 +858,8 @@ object VideoDownloadManager {
 
             // A server that ignores Range and returns 200 would make parallel chunks
             // overlap and corrupt the output file. Treat it as a retryable failure.
-            if (request.code != 206) {
+            val isSingleFullFileRequest = startByte == 0L && endByte == null
+            if (request.code != 206 && !(isSingleFullFileRequest && request.code == 200)) {
                 throw IOException("Range request was not honored (HTTP ${request.code})")
             }
 
@@ -901,7 +902,10 @@ object VideoDownloadManager {
             callback: (suspend CoroutineScope.(LazyStreamDownloadResponse) -> Unit)
         ): Boolean {
             var start = chuckStartByte.getOrNull(index) ?: return false
-            val end = chuckStartByte.getOrNull(index + 1)
+            // The final ranged worker also has a known end when the server supplied
+            // Content-Length. Keep the single non-range worker open-ended.
+            val nextStart = chuckStartByte.getOrNull(index + 1)
+            val end = nextStart ?: if (start > 0L) totalLength else null
 
             for (i in 0 until retries) {
                 try {
