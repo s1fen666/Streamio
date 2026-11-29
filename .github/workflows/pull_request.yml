@@ -33,6 +33,9 @@ jobs:
       run: ./gradlew library:checkKotlinAbi
 
     - name: Run Gradle
+      env:
+        TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+        TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
       run: ./gradlew assemblePrereleaseDebug lint check
 
     - name: Upload Build and Lint Reports
