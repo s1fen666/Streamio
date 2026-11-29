@@ -94,14 +94,14 @@ jobs:
           SIGNING_STORE_FILE: ${{ runner.temp }}/streamio-release.jks
         run: |
           chmod +x gradlew
-          ./gradlew library:checkKotlinAbi assemblePrereleaseDebug lint check
+          ./gradlew library:checkKotlinAbi assembleStableRelease lint check
 
       - name: Prepare direct APK
         if: steps.sync.outputs.updated == 'true'
         run: |
           set -euo pipefail
           mkdir -p release
-          apk="$(find app/build/outputs/apk/prerelease/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          apk="$(find app/build/outputs/apk/stable/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
           test -n "$apk"
           cp "$apk" release/Streamio.apk
           test -s release/Streamio.apk
@@ -111,14 +111,15 @@ jobs:
         run: |
           set -euo pipefail
           git push origin HEAD:refs/heads/streamio
-          git tag -f pre-release "$(git rev-parse HEAD)"
-          git push origin refs/tags/pre-release --force
+          git tag -f v1.0.0 "$(git rev-parse HEAD)"
+          git push origin refs/tags/v1.0.0 --force
 
       - name: Publish direct APK release asset
         if: steps.sync.outputs.updated == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: pre-release
-          name: Streamio updates
-          prerelease: true
+          tag_name: v1.0.0
+          name: Streamio 1.0.0
+          prerelease: false
+          make_latest: true
           files: release/Streamio.apk
