@@ -904,7 +904,7 @@
                                 style="@style/VideoButton"
                                 android:nextFocusLeft="@id/player_speed_btt"
                                 android:nextFocusRight="@id/player_subtitle_offset_btt"
-                                android:text="Таймер сну" />
+                                android:text="@string/player_sleep_timer" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/player_subtitle_offset_btt"

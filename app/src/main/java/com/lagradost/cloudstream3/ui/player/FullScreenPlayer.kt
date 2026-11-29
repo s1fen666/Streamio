@@ -503,14 +503,14 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             wrapSelectorWheel = false
         }
         AlertDialog.Builder(act, R.style.AlertDialogCustom)
-            .setTitle("Таймер сну")
+            .setTitle(R.string.player_sleep_timer)
             .setMessage("Автоматично поставити відео на паузу через заданий час.")
             .setView(picker)
             .setNegativeButton("Скасувати", null)
             .setNeutralButton("Вимкнути таймер") { _, _ ->
                 sleepTimer?.cancel()
                 sleepTimer = null
-                playerBinding?.playerSleepTimerBtt?.text = "Таймер сну"
+                playerBinding?.playerSleepTimerBtt?.text = getString(R.string.player_sleep_timer)
             }
             .setPositiveButton("Запустити") { _, _ ->
                 sleepTimer?.cancel()
