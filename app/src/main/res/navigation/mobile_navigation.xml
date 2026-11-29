@@ -354,6 +354,11 @@
             app:popEnterAnim="@anim/enter_anim"
             app:popExitAnim="@anim/exit_anim" />
     </fragment>
+    <activity
+        android:id="@+id/navigation_telegram"
+        android:name="com.example.telegramplayer.TelegramActivity"
+        android:label="@string/telegram" />
+
     <fragment
         android:id="@+id/navigation_settings"
         android:name="com.lagradost.cloudstream3.ui.settings.SettingsFragment2"
