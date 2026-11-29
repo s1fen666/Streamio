@@ -81,19 +81,21 @@ object InAppUpdater {
         @JsonProperty("updateVersion") @SerialName("updateVersion") val updateVersion: String?,
         @JsonProperty("changelog") @SerialName("changelog") val changelog: String?,
         @JsonProperty("updateNodeId") @SerialName("updateNodeId") val updateNodeId: String?,
+        val releaseFound: Boolean = false,
+        val checkFailed: Boolean = false,
     )
 
     private suspend fun Activity.getAppUpdate(installPrerelease: Boolean): Update {
         return try {
             when {
                 // No updates on debug version
-                BuildConfig.DEBUG && !BuildConfig.APPLICATION_ID.startsWith("com.s1fen666.streamio") -> Update(false, null, null, null, null)
+                BuildConfig.DEBUG && !BuildConfig.APPLICATION_ID.startsWith("com.s1fen666.streamio") -> Update(false, null, null, null, null, checkFailed = true)
                 BuildConfig.FLAVOR == "prerelease" || installPrerelease -> getPreReleaseUpdate()
                 else -> getReleaseUpdate()
             }
         } catch (e: Exception) {
             Log.e(LOG_TAG, Log.getStackTraceString(e))
-            Update(false, null, null, null, null)
+            Update(false, null, null, null, null, checkFailed = true)
         }
     }
 
@@ -146,7 +148,8 @@ object InAppUpdater {
             foundAsset.browserDownloadUrl,
             foundVersion.groupValues[2],
             found.body,
-            found.nodeId
+            found.nodeId,
+            releaseFound = true
         )
     }
 
@@ -180,7 +183,8 @@ object InAppUpdater {
             foundAsset.browserDownloadUrl,
             updateCommitHash,
             found.body,
-            found.nodeId
+            found.nodeId,
+            releaseFound = true
         )
     }
 
@@ -259,6 +263,14 @@ object InAppUpdater {
 
         val update = getAppUpdate(installPrerelease)
         if (!update.shouldUpdate || update.updateURL == null) {
+            if (!checkAutoUpdate && !installPrerelease) {
+                val message = when {
+                    update.checkFailed -> "Не вдалося перевірити оновлення Streamio. Перевір інтернет і спробуй ще раз."
+                    update.releaseFound -> "У вас встановлена остання версія Streamio"
+                    else -> "На GitHub поки немає опублікованого APK Streamio"
+                }
+                runOnUiThread { showToast(message, Toast.LENGTH_LONG) }
+            }
             return false
         }
 
