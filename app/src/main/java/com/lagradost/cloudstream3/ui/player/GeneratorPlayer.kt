@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream3.ui.player
 
+import com.example.telegramplayer.LocalVideoLibrary
+import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.APP_STRING_RESUME_WATCHING
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Dialog
@@ -187,6 +189,7 @@ class GeneratorPlayer : FullScreenPlayer() {
 
     private var isPlayerActive: AtomicBoolean = AtomicBoolean(false)
     private var isNextEpisode: Boolean = false // this is used to reset the watch time
+    private var lastUnifiedHistoryKey: String? = null
 
     private var preferredAutoSelectSubtitles: String? = null // null means do nothing, "" means none
     private val allMeta: List<ResultEpisode>?
@@ -1751,6 +1754,21 @@ class GeneratorPlayer : FullScreenPlayer() {
             currentMeta,
             nextMeta
         )
+
+        // Keep Telegram's history screen and CloudStream's resume list in sync.
+        val historyId = viewModel.state.generatorState?.id
+        val historyKey = historyId?.let { "$APP_STRING_RESUME_WATCHING://$it" }
+        if (historyKey != null && historyKey != lastUnifiedHistoryKey) {
+            context?.let { ctx ->
+                LocalVideoLibrary.record(
+                    ctx,
+                    historyKey,
+                    getPlayerVideoTitle(),
+                    "CloudStream"
+                )
+                lastUnifiedHistoryKey = historyKey
+            }
+        }
 
         var isOpVisible = false
         when (val meta = currentMeta) {
