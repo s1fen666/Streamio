@@ -841,37 +841,51 @@ object VideoDownloadManager {
             val stopAt = endByte ?: Long.MAX_VALUE
             if (currentByte >= stopAt) return@withContext currentByte
 
+            // Request only the bytes assigned to this worker. Sending an open-ended
+            // range wastes bandwidth when the worker is responsible for a fixed chunk.
+            val rangeEnd = endByte?.minus(1)
+            val rangeHeader = if (rangeEnd != null) {
+                "bytes=$startByte-$rangeEnd"
+            } else {
+                "bytes=$startByte-"
+            }
             val request = app.get(
                 url,
-                headers = headers + mapOf(
-                    // range header is inclusive so [startByte, endByte-1] = [startByte, endByte)
-                    // if nothing at end the server will continue until eof
-                    "Range" to "bytes=$startByte-" // ${endByte?.minus(1)?.toString() ?: "" }
-                ),
+                headers = headers + mapOf("Range" to rangeHeader),
                 referer = referer,
                 verify = false
             )
+
+            // A server that ignores Range and returns 200 would make parallel chunks
+            // overlap and corrupt the output file. Treat it as a retryable failure.
+            if (request.code != 206) {
+                throw IOException("Range request was not honored (HTTP ${request.code})")
+            }
+
             val requestStream = request.body.byteStream()
-
-            var read: Int
-
             try {
-                while (requestStream.read(buffer, 0, bufferSize).also { read = it } >= 0) {
-                    val start = currentByte
-                    currentByte += read.toLong()
+                while (true) {
+                    val read = requestStream.read(buffer, 0, bufferSize)
+                    if (read < 0) break
+                    if (read == 0) continue
 
-                    // this stops overflow
-                    if (currentByte >= stopAt) {
-                        callback(LazyStreamDownloadResponse(buffer, start, stopAt))
-                        break
-                    } else {
-                        callback(LazyStreamDownloadResponse(buffer, start, currentByte))
+                    val start = currentByte
+                    val nextByte = currentByte + read.toLong()
+                    val acceptedEnd = minOf(nextByte, stopAt)
+                    val acceptedSize = (acceptedEnd - start).toInt()
+                    if (acceptedSize > 0) {
+                        callback(LazyStreamDownloadResponse(buffer, start, acceptedEnd))
                     }
+                    currentByte = acceptedEnd
+
+                    if (currentByte >= stopAt) break
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                logError(t)
+
+                // EOF before the end of a finite chunk means the connection was
+                // interrupted. Do not silently report this chunk as complete.
+                if (endByte != null && currentByte < stopAt) {
+                    throw IOException("Incomplete range: received through byte $currentByte, expected $stopAt")
+                }
             } finally {
                 requestStream.closeQuietly()
             }
@@ -891,18 +905,20 @@ object VideoDownloadManager {
 
             for (i in 0 until retries) {
                 try {
-                    // in case
                     start = resolve(start, end, buffer, callback)
-                    // no end defined, so we don't care exactly where it ended
+                    // Unknown-length final chunk is complete only after a clean EOF.
                     if (end == null) return true
-                    // we have download more or exactly what we needed
                     if (start >= end) return true
-                } catch (_: IllegalStateException) {
-                    return false
+                    throw IOException("Chunk ended early at byte $start; expected $end")
                 } catch (_: CancellationException) {
                     return false
-                } catch (_: Throwable) {
-                    continue
+                } catch (t: Throwable) {
+                    if (i + 1 >= retries) {
+                        logError(t)
+                    } else {
+                        // Back off briefly before retrying a flaky origin/CDN.
+                        delay(500L * (i + 1))
+                    }
                 }
             }
             return false
