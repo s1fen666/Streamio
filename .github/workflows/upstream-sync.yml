@@ -88,6 +88,10 @@ jobs:
             --allow-tool='shell(git log:*)' \
             --allow-tool='shell(./gradlew:*)' \
             --no-ask-user
+          test -s upstream-ai-adaptation.md || {
+            echo "::error::Copilot did not produce the required adaptation report."
+            exit 1
+          }
 
       - name: Validate AI adaptation scope and commit
         if: steps.sync.outputs.updated == 'true'
