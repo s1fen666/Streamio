@@ -2,6 +2,8 @@ package com.example.telegramplayer
 
 import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.R
+import com.lagradost.cloudstream3.MainActivity
+import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.APP_STRING_RESUME_WATCHING
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -1443,11 +1445,18 @@ class TelegramActivity : FragmentActivity() {
                 setPadding(0, dp(5), 0, 0)
             })
             card.setOnClickListener {
-                startActivity(android.content.Intent(this, FullscreenPlayerActivity::class.java).apply {
-                    data = android.net.Uri.parse(entry.uri)
-                    putExtra("video_title", entry.title)
-                    putExtra("chat_title", entry.chat)
-                })
+                if (entry.uri.startsWith("$APP_STRING_RESUME_WATCHING://")) {
+                    startActivity(android.content.Intent(this, MainActivity::class.java).apply {
+                        action = android.content.Intent.ACTION_VIEW
+                        data = android.net.Uri.parse(entry.uri)
+                    })
+                } else {
+                    startActivity(android.content.Intent(this, FullscreenPlayerActivity::class.java).apply {
+                        data = android.net.Uri.parse(entry.uri)
+                        putExtra("video_title", entry.title)
+                        putExtra("chat_title", entry.chat)
+                    })
+                }
             }
             if (favorites) card.setOnLongClickListener {
                 LocalVideoLibrary.toggleFavorite(this, entry.uri, entry.title, entry.chat)
