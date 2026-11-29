@@ -51,28 +51,29 @@ jobs:
         TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
         TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         SIGNING_STORE_FILE: ${{ runner.temp }}/streamio-release.jks
-      run: ./gradlew assemblePrereleaseDebug lint check
+      run: ./gradlew assembleStableRelease lint check
 
     - name: Prepare direct APK
       if: success() && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       run: |
         mkdir -p release
-        cp app/build/outputs/apk/prerelease/debug/*.apk release/Streamio.apk
+        cp app/build/outputs/apk/stable/release/*.apk release/Streamio.apk
 
     - name: Move Streamio updater tag
       if: success() && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       run: |
-        git tag -f pre-release "$GITHUB_SHA"
-        git push origin refs/tags/pre-release --force
+        git tag -f v1.0.0 "$GITHUB_SHA"
+        git push origin refs/tags/v1.0.0 --force
 
     - name: Publish direct APK download
       if: success() && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       uses: softprops/action-gh-release@v2
       with:
-        tag_name: pre-release
-        name: Streamio updates
-        prerelease: true
+        tag_name: v1.0.0
+        name: Streamio 1.0.0
+        prerelease: false
+        make_latest: true
         body: |
-          Streamio prerelease build.
-          Release notes may be empty; the updater treats a missing description as an empty changelog.
+          Streamio 1.0.0 — stable release.
+          Built and checked by GitHub Actions.
         files: release/Streamio.apk
