@@ -278,6 +278,7 @@ class SettingsGeneral : BasePreferenceFragmentCompat() {
         pickDownloadPath(uri, path)
     }
 
+    @androidx.media3.common.util.UnstableApi
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         hideKeyboard()
         setPreferencesFromResource(R.xml.settings_general, rootKey)
