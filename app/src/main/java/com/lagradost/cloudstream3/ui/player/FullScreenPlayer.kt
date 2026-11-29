@@ -25,6 +25,7 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.AlphaAnimation
 import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
+import android.widget.NumberPicker
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.blue
@@ -84,6 +85,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     protected var isLocked = false
     protected var timestampShowState = false
     private var metadataVisibilityToken = 0
+    private var sleepTimer: com.lagradost.cloudstream3.utils.PlaybackSleepTimer? = null
     protected var hasEpisodes = false
         private set
 
@@ -485,8 +487,47 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     override fun onDestroy() {
+        sleepTimer?.cancel()
+        sleepTimer = null
         playerHostView?.exitFullscreen()
         super.onDestroy()
+    }
+
+
+    private fun showSleepTimerDialog() {
+        val act = activity ?: return
+        val picker = NumberPicker(act).apply {
+            minValue = 1
+            maxValue = 600
+            value = 30
+            wrapSelectorWheel = false
+        }
+        AlertDialog.Builder(act, R.style.AlertDialogCustom)
+            .setTitle(R.string.player_sleep_timer)
+            .setMessage("Автоматично поставити відео на паузу через заданий час.")
+            .setView(picker)
+            .setNegativeButton("Скасувати", null)
+            .setNeutralButton("Вимкнути таймер") { _, _ ->
+                sleepTimer?.cancel()
+                sleepTimer = null
+                playerBinding?.playerSleepTimerBtt?.text = getString(R.string.player_sleep_timer)
+            }
+            .setPositiveButton("Запустити") { _, _ ->
+                sleepTimer?.cancel()
+                sleepTimer = com.lagradost.cloudstream3.utils.PlaybackSleepTimer(
+                    onTimerTick = { remaining -> playerBinding?.playerSleepTimerBtt?.text = remaining },
+                    onTimerFinished = {
+                        player.handleEvent(CSPlayerEvent.Pause)
+                        playerBinding?.playerSleepTimerBtt?.text = "Таймер сну"
+                        android.widget.Toast.makeText(
+                            act, "Таймер сну завершився — відтворення зупинено",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        sleepTimer = null
+                    }
+                ).also { it.start(picker.value) }
+            }
+            .show()
     }
 
     private fun setPlayBackSpeed(speed: Float) {
@@ -1505,6 +1546,11 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             playerSpeedBtt.setOnClickListener {
                 autoHide()
                 showSpeedDialog()
+            }
+
+            playerSleepTimerBtt.setOnClickListener {
+                autoHide()
+                showSleepTimerDialog()
             }
 
             playerCompressorBtt.setOnClickListener {

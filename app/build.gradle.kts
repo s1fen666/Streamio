@@ -103,8 +103,9 @@ android {
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.lagradost.cloudstream3"
-        minSdk = libs.versions.minSdk.get().toInt()
+        applicationId = "com.s1fen666.streamio"
+        // TDLib KTX 0.1.1 requires API 26 or newer.
+        minSdk = maxOf(26, libs.versions.minSdk.get().toInt())
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = libs.versions.versionCode.get().toInt()
         versionName = libs.versions.versionName.get()
@@ -113,6 +114,19 @@ android {
 
         // Reads local.properties
         val localProperties = gradleLocalProperties(rootDir, project.providers)
+        val telegramApiId = System.getenv("TELEGRAM_API_ID")?.toIntOrNull()
+            ?: localProperties["telegram.api.id"]?.toString()?.toIntOrNull()
+            ?: 0
+        val telegramApiHash = System.getenv("TELEGRAM_API_HASH")
+            ?: localProperties["telegram.api.hash"]?.toString()
+            ?: ""
+
+        buildConfigField("int", "TELEGRAM_API_ID", telegramApiId.toString())
+        buildConfigField(
+            "String",
+            "TELEGRAM_API_HASH",
+            "\"" + telegramApiHash.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        )
 
         buildConfigField(
             "long",
@@ -215,6 +229,11 @@ android {
 }
 
 dependencies {
+    implementation("androidx.media3:media3-database:1.9.3")
+    implementation("io.github.tdlib-android:core:0.1.1")
+    implementation("io.github.tdlib-android:ktx:0.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("com.google.zxing:core:3.5.3")
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.json)

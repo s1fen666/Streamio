@@ -1,11 +1,12 @@
 name: Artifact Build
+# Build validation for the Streamio fork.
 
 on:
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -32,10 +33,33 @@ jobs:
       run: ./gradlew library:checkKotlinAbi
 
     - name: Run Gradle
+      env:
+        TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+        TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
       run: ./gradlew assemblePrereleaseDebug lint check
 
-    - name: Upload Artifact
+    - name: Upload Build and Lint Reports
+      if: always()
       uses: actions/upload-artifact@v7
       with:
         name: pull-request-build
-        path: "app/build/outputs/apk/prerelease/debug/*.apk"
+        path: |
+          app/build/outputs/apk/prerelease/debug/*.apk
+          app/build/reports/lint-results-prereleaseDebug.html
+          app/build/intermediates/lint_intermediate_text_report/prereleaseDebug/lintReportPrereleaseDebug/lint-results-prereleaseDebug.txt
+        if-no-files-found: warn
+
+    - name: Prepare direct APK
+      if: success() && github.event_name == 'workflow_dispatch'
+      run: |
+        mkdir -p release
+        cp app/build/outputs/apk/prerelease/debug/*.apk release/Streamio.apk
+
+    - name: Publish direct APK download
+      if: success() && github.event_name == 'workflow_dispatch'
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: streamio-build-${{ github.run_number }}
+        name: Streamio build ${{ github.run_number }}
+        prerelease: true
+        files: release/Streamio.apk

@@ -895,9 +895,16 @@
                                 style="@style/VideoButton"
                                 android:nextFocusLeft="@id/player_resize_btt"
 
-                                android:nextFocusRight="@id/player_subtitle_offset_btt"
+                                android:nextFocusRight="@id/player_sleep_timer_btt"
                                 app:icon="@drawable/ic_baseline_speed_24"
                                 tools:text="Speed" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/player_sleep_timer_btt"
+                                style="@style/VideoButton"
+                                android:nextFocusLeft="@id/player_speed_btt"
+                                android:nextFocusRight="@id/player_subtitle_offset_btt"
+                                android:text="@string/player_sleep_timer" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/player_subtitle_offset_btt"
