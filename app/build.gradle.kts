@@ -85,16 +85,16 @@ android {
     }
 
     signingConfigs {
-        // We just use SIGNING_KEY_ALIAS here since it won't change
-        // so won't kill the configuration cache.
-        if (System.getenv("SIGNING_KEY_ALIAS") != null) {
+        // Streamio uses one persistent keystore for every prerelease build variant.
+        // The keystore is supplied by CI through environment variables and is never
+        // stored in the repository.
+        val signingStorePath = System.getenv("SIGNING_STORE_FILE")
+        val signingAlias = System.getenv("SIGNING_KEY_ALIAS")
+        if (!signingStorePath.isNullOrBlank() && !signingAlias.isNullOrBlank()) {
             create("prerelease") {
-                val tmpFilePath = System.getProperty("user.home") + "/work/_temp/keystore/"
-                val prereleaseStoreFile: File? = File(tmpFilePath).listFiles()?.first()
-
-                storeFile = prereleaseStoreFile?.let { file(it) }
+                storeFile = file(signingStorePath)
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyAlias = signingAlias
                 keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
             }
         }
