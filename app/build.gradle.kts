@@ -161,6 +161,10 @@ android {
             isDebuggable = false
             isMinifyEnabled = false
             isShrinkResources = false
+            // Keep the existing Streamio package identity and signing certificate for in-place upgrades.
+            if (signingConfigs.names.contains("prerelease")) {
+                signingConfig = signingConfigs.getByName("prerelease")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -185,6 +189,9 @@ android {
     productFlavors {
         create("stable") {
             dimension = "state"
+            // Preserve the installed prereleaseDebug application ID so 1.0.0 can update it in place.
+            applicationIdSuffix = ".prerelease.debug"
+            versionCode = (System.currentTimeMillis() / 60000).toInt() + 1
         }
         create("prerelease") {
             dimension = "state"
