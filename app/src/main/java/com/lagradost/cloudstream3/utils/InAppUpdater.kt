@@ -162,8 +162,10 @@ object InAppUpdater {
             app.get(releaseUrl, headers = headers).text
         ).toList()
 
-        val found = response.lastOrNull { rel ->
-            rel.prerelease || rel.tagName == "pre-release"
+        // Streamio publishes its installable build under one stable prerelease tag.
+        // Do not accidentally select an older upstream prerelease from the release list.
+        val found = response.firstOrNull { rel ->
+            rel.tagName == "pre-release"
         }
 
         val foundAsset = found?.assets?.filter { it ->
