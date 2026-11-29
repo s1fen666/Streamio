@@ -42,7 +42,6 @@ jobs:
 
     - name: Decode Streamio signing keystore
       if: github.event_name != 'pull_request' && env.SIGNING_KEYSTORE_BASE64 != ''
-      env:
       run: |
         echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/streamio-release.jks"
         test -s "$RUNNER_TEMP/streamio-release.jks"
@@ -72,7 +71,7 @@ jobs:
         cp app/build/outputs/apk/prerelease/debug/*.apk release/Streamio.apk
 
     - name: Move Streamio updater tag
-      if: success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      if: success() && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       run: |
         git tag -f pre-release "$GITHUB_SHA"
         git push origin refs/tags/pre-release --force
