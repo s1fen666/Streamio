@@ -22,6 +22,10 @@ object TdStreamAccess {
 
     fun attach(value: TdClient) { client = value }
 
+    fun detach(value: TdClient) {
+        if (client === value) client = null
+    }
+
     suspend fun readRange(fileId: Int, offset: Long, limit: Long): DownloadedRange =
         rangeMutex.withLock {
             val active = client ?: throw IOException("Спочатку підключи Telegram")

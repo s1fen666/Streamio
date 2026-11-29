@@ -1145,6 +1145,7 @@ class TelegramActivity : FragmentActivity() {
                         delay(1200)
                         getSharedPreferences("telegram", MODE_PRIVATE).edit()
                             .putBoolean("telegram_authorized", false).apply()
+                        TdStreamAccess.detach(client)
                         TelegramSession.ready = false
                         TelegramSession.cachedChats = null
                         TelegramSession.client = null
