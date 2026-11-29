@@ -9,6 +9,12 @@ on:
   schedule:
     - cron: "17 */6 * * *"
   workflow_dispatch:
+    inputs:
+      test_copilot:
+        description: "Run a short Copilot authentication test without changing source code"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -62,6 +68,26 @@ jobs:
 
           echo "updated=true" >> "$GITHUB_OUTPUT"
           echo "merged_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Test GitHub Copilot CLI authentication
+        if: inputs.test_copilot == true
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          COPILOT_AUTO_UPDATE: "false"
+        run: |
+          set -euo pipefail
+          if [[ -z "${COPILOT_GITHUB_TOKEN:-}" ]]; then
+            echo "::error::Missing COPILOT_GITHUB_TOKEN repository Actions secret."
+            exit 1
+          fi
+          npm install --global @github/copilot
+          copilot --version
+          response="$(copilot -p "Reply with exactly AUTH_OK and nothing else." -s --no-ask-user)"
+          if [[ "$response" != *"AUTH_OK"* ]]; then
+            echo "::error::Copilot CLI did not return the expected authentication-test response."
+            exit 1
+          fi
+          echo "Copilot CLI authentication and one model request succeeded."
 
       - name: Run GitHub Copilot CLI to adapt Streamio
         if: steps.sync.outputs.updated == 'true'
