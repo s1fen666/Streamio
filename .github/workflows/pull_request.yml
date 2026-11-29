@@ -3,6 +3,9 @@ name: Artifact Build
 
 on:
   pull_request:
+  push:
+    branches:
+      - streamio
   workflow_dispatch:
 
 permissions:
@@ -50,7 +53,7 @@ jobs:
         if-no-files-found: warn
 
     - name: Prepare direct APK
-      if: success() && github.event_name == 'workflow_dispatch'
+      if: success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       run: |
         mkdir -p release
         cp app/build/outputs/apk/prerelease/debug/*.apk release/Streamio.apk
