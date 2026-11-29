@@ -58,6 +58,7 @@ import com.lagradost.cloudstream3.utils.AppContextUtils.isUsingMobileData
 import com.lagradost.cloudstream3.utils.AppContextUtils.shouldShowPlayerMetadata
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.attachBackPressedCallback
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.detachBackPressedCallback
+import com.example.telegramplayer.StreamioScreenLocker
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
@@ -504,7 +505,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         }
         AlertDialog.Builder(act, R.style.AlertDialogCustom)
             .setTitle(R.string.player_sleep_timer)
-            .setMessage("Автоматично поставити відео на паузу через заданий час.")
+            .setMessage("Після завершення таймера Streamio поставить відео на паузу та заблокує екран. Для блокування Android попросить дозвіл адміністратора пристрою.")
             .setView(picker)
             .setNegativeButton("Скасувати", null)
             .setNeutralButton("Вимкнути таймер") { _, _ ->
@@ -513,14 +514,16 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 playerBinding?.playerSleepTimerBtt?.text = getString(R.string.player_sleep_timer)
             }
             .setPositiveButton("Запустити") { _, _ ->
+                StreamioScreenLocker.requestAdmin(act)
                 sleepTimer?.cancel()
                 sleepTimer = com.lagradost.cloudstream3.utils.PlaybackSleepTimer(
                     onTimerTick = { remaining -> playerBinding?.playerSleepTimerBtt?.text = remaining },
                     onTimerFinished = {
                         player.handleEvent(CSPlayerEvent.Pause)
+                        val screenLocked = StreamioScreenLocker.lockNow(act)
                         playerBinding?.playerSleepTimerBtt?.text = "Таймер сну"
-                        android.widget.Toast.makeText(
-                            act, "Таймер сну завершився — відтворення зупинено",
+                        if (!screenLocked) android.widget.Toast.makeText(
+                            act, "Відео зупинено. Щоб вимикати екран, дозволь Streamio блокувати пристрій у налаштуваннях адміністратора.",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                         sleepTimer = null
