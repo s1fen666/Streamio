@@ -13,6 +13,7 @@ import java.io.IOException
  * bounded windows on demand and copies each verified range before another
  * TDLib request can change the active local-file window.
  */
+@androidx.media3.common.util.UnstableApi
 class TdStreamDataSource : BaseDataSource(false) {
     class Factory : DataSource.Factory {
         override fun createDataSource(): DataSource = TdStreamDataSource()
