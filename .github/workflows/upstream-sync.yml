@@ -50,6 +50,9 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Reuse previously reviewed resolutions for recurring upstream conflicts.
+          git config rerere.enabled true
+          git config rerere.autoupdate true
 
           if ! git merge --no-ff --no-edit "$upstream_sha"; then
             git merge --abort || true
@@ -60,11 +63,11 @@ jobs:
           echo "updated=true" >> "$GITHUB_OUTPUT"
           echo "merged_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Verify Streamio feature contract
+      - name: Adapt and validate upstream changes
         if: steps.sync.outputs.updated == 'true'
         run: |
           set -euo pipefail
-          bash scripts/verify-streamio-features.sh
+          bash scripts/adapt-upstream.sh
 
       - name: Set up JDK 17
         if: steps.sync.outputs.updated == 'true'
@@ -128,4 +131,5 @@ jobs:
           name: Streamio 1.0.0
           prerelease: false
           make_latest: true
+          body_path: upstream-adaptation-report.md
           files: release/Streamio.apk
