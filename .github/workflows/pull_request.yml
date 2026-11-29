@@ -72,4 +72,7 @@ jobs:
         tag_name: pre-release
         name: Streamio updates
         prerelease: true
+        body: |
+          Streamio prerelease build.
+          Release notes may be empty; the updater treats a missing description as an empty changelog.
         files: release/Streamio.apk
