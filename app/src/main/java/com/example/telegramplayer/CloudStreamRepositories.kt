@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -128,11 +129,17 @@ object CloudStreamRepositories {
             val code = connection.responseCode
             if (code !in 200..299) throw IOException("HTTP $code під час читання репозиторію")
             val body = connection.inputStream.use { stream ->
-                val bytes = stream.readNBytes(MAX_RESPONSE_BYTES + 1)
-                if (bytes.size > MAX_RESPONSE_BYTES) {
-                    throw IOException("Відповідь репозиторію завелика")
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8 * 1024)
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > MAX_RESPONSE_BYTES) {
+                        throw IOException("Відповідь репозиторію завелика")
+                    }
+                    output.write(buffer, 0, count)
                 }
-                bytes.toString(Charsets.UTF_8)
+                output.toByteArray().toString(Charsets.UTF_8)
             }
             if (body.isBlank()) throw IOException("Репозиторій повернув порожню відповідь")
             return body
