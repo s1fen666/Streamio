@@ -116,7 +116,7 @@ object VideoDownloadManager {
 
     private fun maxConcurrentConnections(context: Context): Int =
         PreferenceManager.getDefaultSharedPreferences(context)
-            ?.getInt(context.getString(R.string.download_concurrent_key), 3) ?: 3
+            ?.getInt(context.getString(R.string.download_concurrent_key), 4) ?: 4
 
     private val _currentDownloads: MutableStateFlow<Set<Int>> = MutableStateFlow(emptySet())
     val currentDownloads: StateFlow<Set<Int>> = _currentDownloads
