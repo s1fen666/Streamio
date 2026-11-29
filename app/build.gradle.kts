@@ -104,7 +104,8 @@ android {
 
     defaultConfig {
         applicationId = "com.s1fen666.streamio"
-        minSdk = libs.versions.minSdk.get().toInt()
+        // TDLib KTX 0.1.1 requires API 26 or newer.
+        minSdk = maxOf(26, libs.versions.minSdk.get().toInt())
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = libs.versions.versionCode.get().toInt()
         versionName = libs.versions.versionName.get()

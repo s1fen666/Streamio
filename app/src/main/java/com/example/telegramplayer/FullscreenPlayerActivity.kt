@@ -1,6 +1,7 @@
 package com.example.telegramplayer
 
 import com.lagradost.cloudstream3.R
+import com.lagradost.cloudstream3.utils.PlaybackSleepTimer
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -8,7 +9,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
 import android.util.Rational
@@ -72,7 +72,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
     private lateinit var firstFrameCover: View
     private var speedIndex = 2
     private val speeds = floatArrayOf(.5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-    private var sleepTimer: CountDownTimer? = null
+    private var sleepTimer: PlaybackSleepTimer? = null
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() { updateProgress(); if (player?.isPlaying == true) savePlaybackPosition(); handler.postDelayed(this, 500) }
@@ -747,13 +747,9 @@ class FullscreenPlayerActivity : ComponentActivity() {
         if (minutes <= 0) return
         sleepTimer?.cancel()
         timerButton.text = String.format(Locale.US, "%02d:00", minutes)
-        sleepTimer = object : CountDownTimer(minutes * 60_000L, 1_000L) {
-            override fun onTick(left: Long) {
-                val seconds = (left / 1_000L).toInt()
-                timerButton.text = String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
-            }
-
-            override fun onFinish() {
+        sleepTimer = PlaybackSleepTimer(
+            onTick = { remaining -> timerButton.text = remaining },
+            onFinish = {
                 player?.pause()
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 timerButton.text = "Таймер"
@@ -765,7 +761,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
                     Toast.LENGTH_LONG
                 ).show()
             }
-        }.start()
+        ).also { it.start(minutes) }
     }
     private fun updateProgress() {
         val p = player ?: return
