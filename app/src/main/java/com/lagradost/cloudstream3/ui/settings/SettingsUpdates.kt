@@ -230,14 +230,7 @@ class SettingsUpdates : BasePreferenceFragmentCompat() {
             pref.summary = BuildConfig.VERSION_NAME
             pref.setOnPreferenceClickListener {
                 ioSafe {
-                    if (activity?.runAutoUpdate(false) == false) {
-                        activity?.runOnUiThread {
-                            showToast(
-                                "У вас встановлена остання версія Streamio",
-                                Toast.LENGTH_SHORT
-                            )
-                        }
-                    }
+                    activity?.runAutoUpdate(false)
                 }
                 return@setOnPreferenceClickListener true
             }
