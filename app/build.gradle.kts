@@ -113,6 +113,19 @@ android {
 
         // Reads local.properties
         val localProperties = gradleLocalProperties(rootDir, project.providers)
+        val telegramApiId = System.getenv("TELEGRAM_API_ID")?.toIntOrNull()
+            ?: localProperties["telegram.api.id"]?.toString()?.toIntOrNull()
+            ?: 0
+        val telegramApiHash = System.getenv("TELEGRAM_API_HASH")
+            ?: localProperties["telegram.api.hash"]?.toString()
+            ?: ""
+
+        buildConfigField("int", "TELEGRAM_API_ID", telegramApiId.toString())
+        buildConfigField(
+            "String",
+            "TELEGRAM_API_HASH",
+            "\"" + telegramApiHash.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        )
 
         buildConfigField(
             "long",
