@@ -1,0 +1,119 @@
+name: Upstream CloudStream Sync
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: streamio-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-and-release:
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+    steps:
+      - name: Checkout Streamio branch
+        uses: actions/checkout@v6
+        with:
+          ref: streamio
+          fetch-depth: 0
+
+      - name: Check and merge upstream CloudStream
+        id: sync
+        shell: bash
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/recloudstream/cloudstream.git
+          git fetch upstream master --prune
+          upstream_sha="$(git rev-parse refs/remotes/upstream/master)"
+          current_sha="$(git rev-parse HEAD)"
+
+          if git merge-base --is-ancestor "$upstream_sha" "$current_sha"; then
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            echo "Streamio already contains the latest upstream master commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if ! git merge --no-ff --no-edit "$upstream_sha"; then
+            git merge --abort || true
+            echo "::error::Upstream merge conflict. Streamio was not changed or published."
+            exit 1
+          fi
+
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+          echo "merged_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        if: steps.sync.outputs.updated == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        if: steps.sync.outputs.updated == 'true'
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-read-only: false
+
+      - name: Decode persistent signing keystore
+        if: steps.sync.outputs.updated == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEYSTORE_BASE64" || { echo "::error::Missing SIGNING_KEYSTORE_BASE64 secret."; exit 1; }
+          test -n "$SIGNING_KEY_ALIAS" || { echo "::error::Missing SIGNING_KEY_ALIAS secret."; exit 1; }
+          test -n "$SIGNING_STORE_PASSWORD" || { echo "::error::Missing SIGNING_STORE_PASSWORD secret."; exit 1; }
+          test -n "$SIGNING_KEY_PASSWORD" || { echo "::error::Missing SIGNING_KEY_PASSWORD secret."; exit 1; }
+          echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/streamio-release.jks"
+          test -s "$RUNNER_TEMP/streamio-release.jks"
+
+      - name: Validate and build Streamio
+        if: steps.sync.outputs.updated == 'true'
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          SIGNING_STORE_FILE: ${{ runner.temp }}/streamio-release.jks
+        run: |
+          chmod +x gradlew
+          ./gradlew library:checkKotlinAbi assemblePrereleaseDebug lint check
+
+      - name: Prepare direct APK
+        if: steps.sync.outputs.updated == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          apk="$(find app/build/outputs/apk/prerelease/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" release/Streamio.apk
+          test -s release/Streamio.apk
+
+      - name: Push validated upstream merge
+        if: steps.sync.outputs.updated == 'true'
+        run: |
+          set -euo pipefail
+          git push origin HEAD:refs/heads/streamio
+          git tag -f pre-release "$(git rev-parse HEAD)"
+          git push origin refs/tags/pre-release --force
+
+      - name: Publish direct APK release asset
+        if: steps.sync.outputs.updated == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pre-release
+          name: Streamio updates
+          prerelease: true
+          files: release/Streamio.apk
