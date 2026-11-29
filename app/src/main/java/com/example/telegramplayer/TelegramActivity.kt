@@ -92,7 +92,7 @@ class TelegramActivity : FragmentActivity() {
         }
         root.addView(status)
         val scroll = ScrollView(this)
-        body = LinearLayout(this).apply { orientation = 1; setPadding(dp(16), dp(8), dp(16), dp(24)) }
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(24)) }
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
