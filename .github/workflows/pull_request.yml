@@ -35,10 +35,22 @@ jobs:
     - name: Ensure binary compatibility
       run: ./gradlew library:checkKotlinAbi
 
+    - name: Decode Streamio signing keystore
+      if: github.event_name != 'pull_request' && secrets.SIGNING_KEYSTORE_BASE64 != ''
+      env:
+        SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+      run: |
+        echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/streamio-release.jks"
+        test -s "$RUNNER_TEMP/streamio-release.jks"
+
     - name: Run Gradle
       env:
         TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
         TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        SIGNING_STORE_FILE: ${{ runner.temp }}/streamio-release.jks
+        SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+        SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
       run: ./gradlew assemblePrereleaseDebug lint check
 
     - name: Upload Build and Lint Reports
@@ -57,6 +69,12 @@ jobs:
       run: |
         mkdir -p release
         cp app/build/outputs/apk/prerelease/debug/*.apk release/Streamio.apk
+
+    - name: Move Streamio updater tag
+      if: success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      run: |
+        git tag -f pre-release "$GITHUB_SHA"
+        git push origin refs/tags/pre-release --force
 
     - name: Publish direct APK download
       if: success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
