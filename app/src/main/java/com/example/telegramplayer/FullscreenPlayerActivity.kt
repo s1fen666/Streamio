@@ -282,6 +282,15 @@ class FullscreenPlayerActivity : ComponentActivity() {
         videoView.findViewById<View>(R.id.player_rotate_btt)?.setOnClickListener { toggleOrientation() }
         videoView.findViewById<View>(R.id.player_resize_btt)?.setOnClickListener { toggleResize() }
         videoView.findViewById<View>(R.id.player_tracks_btt)?.setOnClickListener { chooseSubtitleTrack() }
+        listOf(
+            R.id.player_compressor_btt,
+            R.id.player_skip_op,
+            R.id.player_skip_episode,
+            R.id.player_subtitle_offset_btt
+        ).forEach { id -> videoView.findViewById<View>(id)?.visibility = View.GONE }
+        videoView.findViewById<View>(R.id.player_rotate_btt)?.visibility = View.VISIBLE
+        videoView.findViewById<View>(R.id.player_resize_btt)?.visibility = View.VISIBLE
+        videoView.findViewById<View>(R.id.player_speed_btt)?.visibility = View.VISIBLE
         videoView.findViewById<View>(R.id.player_sources_btt)?.apply {
             (this as? TextView)?.text = "⋮"
             setOnClickListener { showMoreOptions() }
