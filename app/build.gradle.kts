@@ -169,6 +169,11 @@ android {
         debug {
             isDebuggable = true
             applicationIdSuffix = ".debug"
+            // Ensure prereleaseDebug uses the same persistent CI keystore as every updater APK.
+            // Without this, the debug build type can fall back to Android's debug certificate.
+            if (signingConfigs.names.contains("prerelease")) {
+                signingConfig = signingConfigs.getByName("prerelease")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
