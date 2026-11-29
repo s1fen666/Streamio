@@ -6,14 +6,12 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import kotlinx.coroutines.runBlocking
-import org.drinkless.tdlib.TdApi
 import java.io.IOException
-import java.io.RandomAccessFile
 
 /**
  * Media3 byte source backed by TDLib's partial local file. It requests
- * 2 MiB windows on demand, so playback and seeking do not wait for a
- * complete Telegram video download.
+ * bounded windows on demand and copies each verified range before another
+ * TDLib request can change the active local-file window.
  */
 class TdStreamDataSource : BaseDataSource(false) {
     class Factory : DataSource.Factory {
@@ -33,15 +31,17 @@ class TdStreamDataSource : BaseDataSource(false) {
         uri = dataSpec.uri
         fileId = dataSpec.uri.lastPathSegment?.toIntOrNull()
             ?: throw IOException("Некоректний Telegram file id")
-        // TDLib can report size=0 for a remote file whose metadata has not
-        // arrived yet. Treat zero/negative sizes as unknown, not as an empty video.
         fileSize = dataSpec.uri.getQueryParameter("size")?.toLongOrNull()
             ?.takeIf { it > 0L } ?: C.LENGTH_UNSET.toLong()
         position = dataSpec.position
-        remaining = if (fileSize != C.LENGTH_UNSET.toLong()) {
-            (fileSize - position).coerceAtLeast(0)
-        } else {
-            dataSpec.length
+        val fileRemaining = if (fileSize != C.LENGTH_UNSET.toLong()) {
+            (fileSize - position).coerceAtLeast(0L)
+        } else C.LENGTH_UNSET.toLong()
+        remaining = when {
+            dataSpec.length != C.LENGTH_UNSET.toLong() && fileRemaining != C.LENGTH_UNSET.toLong() ->
+                minOf(dataSpec.length, fileRemaining)
+            dataSpec.length != C.LENGTH_UNSET.toLong() -> dataSpec.length
+            else -> fileRemaining
         }
         opened = true
         transferInitializing(dataSpec)
@@ -70,53 +70,33 @@ class TdStreamDataSource : BaseDataSource(false) {
         val window = 2L * 1024L * 1024L
         var limit = ((window + skip + 1023L) / 1024L) * 1024L
         if (fileSize != C.LENGTH_UNSET.toLong()) limit = minOf(limit, fileSize - aligned)
+        if (remaining != C.LENGTH_UNSET.toLong()) limit = minOf(limit, remaining + skip)
         if (limit <= 0L) { remaining = 0L; return }
 
-        val file: TdApi.File = try {
-            runBlocking { TdStreamAccess.downloadRange(fileId, aligned, limit) }
+        val downloaded = try {
+            runBlocking { TdStreamAccess.readRange(fileId, aligned, limit) }
         } catch (e: Exception) {
             throw IOException("Не вдалося отримати частину відео з Telegram: " + e.message, e)
         }
-        val path = file.local?.path?.takeIf { it.isNotBlank() }
-            ?: throw IOException("TDLib ще не створила локальний потоковий файл")
-        val raf = try { RandomAccessFile(path, "r") }
-                  catch (e: Exception) { throw IOException("Не вдалося відкрити кеш Telegram", e) }
-        try {
-            raf.seek(aligned)
-            val capacity = minOf(limit, Int.MAX_VALUE.toLong()).toInt()
-            val raw = ByteArray(capacity)
-            var read = 0
-            while (read < raw.size) {
-                val n = raf.read(raw, read, raw.size - read)
-                if (n < 0) break
-                read += n
+        val raw = downloaded.bytes
+        if (raw.size <= skip) {
+            if (downloaded.fileCompleted) {
+                fileSize = aligned + raw.size
+                remaining = (fileSize - position).coerceAtLeast(0L)
+                buffer = ByteArray(0)
+                bufferOffset = 0
+                return
             }
-            if (read <= skip) {
-                if (file.local.isDownloadingCompleted) {
-                    // Unknown-size streams need a clean EOF once TDLib confirms
-                    // the final byte; do not turn the end of a short video into an error.
-                    fileSize = aligned + read
-                    remaining = (fileSize - position).coerceAtLeast(0)
-                    buffer = ByteArray(0)
-                    bufferOffset = 0
-                    return
-                }
-                throw IOException("Telegram ще не віддав запитаний діапазон")
-            }
-            // A short local read is not EOF unless TDLib confirms that the
-            // complete remote file has been downloaded. Otherwise ExoPlayer
-            // could mistake a still-arriving range for the end of the video.
-            if (read < raw.size && !file.local.isDownloadingCompleted) {
-                throw IOException("Telegram завантажив не весь запитаний діапазон")
-            }
-            buffer = raw.copyOf(read)
-            bufferOffset = skip
-            if (file.local.isDownloadingCompleted && read < raw.size) {
-                fileSize = aligned + read
-                remaining = (fileSize - position).coerceAtLeast(0)
-            }
-        } finally {
-            raf.close()
+            throw IOException("Telegram ще не віддав запитаний діапазон")
+        }
+        if (raw.size < limit && !downloaded.fileCompleted) {
+            throw IOException("Telegram завантажив не весь запитаний діапазон")
+        }
+        buffer = raw
+        bufferOffset = skip
+        if (downloaded.fileCompleted && raw.size < limit) {
+            fileSize = aligned + raw.size
+            remaining = (fileSize - position).coerceAtLeast(0L)
         }
     }
 
