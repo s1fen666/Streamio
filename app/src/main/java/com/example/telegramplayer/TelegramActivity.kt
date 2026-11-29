@@ -41,6 +41,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@androidx.media3.common.util.UnstableApi
 class TelegramActivity : FragmentActivity() {
     private var td: TdClient? = null
     private var biometricPrompt: BiometricPrompt? = null
