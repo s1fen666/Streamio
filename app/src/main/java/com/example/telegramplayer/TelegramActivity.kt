@@ -605,29 +605,31 @@ class TelegramActivity : FragmentActivity() {
         body.addView(note("Отримую список чатів. У великому акаунті це може зайняти трохи часу."))
         lifecycleScope.launch {
             try {
-                // TDLib returns error 404 when the main chat list is fully loaded.
-                // This is an end-of-list signal, not a fatal error.
-                var pagesLoaded = 0
-                while (pagesLoaded < 500) {
-                    try {
-                        client.send(TdApi.LoadChats(TdApi.ChatListMain(), 100))
-                        pagesLoaded++
-                        if (pagesLoaded % 5 == 0) {
-                            withContext(Dispatchers.Main) {
-                                status.text = "Завантажено сторінок чатів: $pagesLoaded…"
+                // Load both Telegram folders. TDLib reports 404 when one folder is fully loaded.
+                val chatLists = listOf(TdApi.ChatListMain(), TdApi.ChatListArchive())
+                val chatIds = linkedSetOf<Long>()
+                for ((listIndex, chatList) in chatLists.withIndex()) {
+                    var pagesLoaded = 0
+                    while (pagesLoaded < 500) {
+                        try {
+                            client.send(TdApi.LoadChats(chatList, 100))
+                            pagesLoaded++
+                            if (pagesLoaded % 5 == 0) {
+                                withContext(Dispatchers.Main) {
+                                    status.text = "Завантажено сторінок чатів: " + pagesLoaded + " · папка " + (listIndex + 1) + "/2…"
+                                }
                             }
+                        } catch (e: Exception) {
+                            if (e is TdException && e.code == 404) break
+                            throw e
                         }
-                    } catch (e: Exception) {
-                        // The KTX wrapper throws TdException(code=404, message="Not Found").
-                        // Match the numeric TDLib error code, not the localized message.
-                        if (e is TdException && e.code == 404) break
-                        throw e
                     }
+                    val chats = client.send(TdApi.GetChats(chatList, 10000))
+                    chats.chatIds.forEach { chatIds.add(it) }
                 }
 
-                val chats = client.send(TdApi.GetChats(TdApi.ChatListMain(), 10000))
                 val items = mutableListOf<TdApi.Chat>()
-                for (chatId in chats.chatIds) {
+                for (chatId in chatIds) {
                     try {
                         items.add(client.send(TdApi.GetChat(chatId)))
                     } catch (_: Exception) {
@@ -771,15 +773,16 @@ class TelegramActivity : FragmentActivity() {
         chatHistoryJob?.cancel()
         status.text = "Шукаю відео в усій історії «${chat.title}»…"
         body.removeAllViews()
-        body.addView(note("Перевіряю повідомлення сторінками по 100. У великих чатах це може зайняти час."))
+        body.addView(note("Перевіряю до 10 000 останніх повідомлень сторінками по 100. Це обмежує час завантаження; старіші повідомлення можна буде переглянути окремо."))
         chatHistoryJob = runTd {
             val c = td ?: return@runTd
             val videosByMessage = linkedMapOf<Long, VideoEntry>()
             var fromMessageId = 0L
             var scanned = 0
             var previousCursor = Long.MAX_VALUE
-            while (true) {
-                val page = c.send(TdApi.GetChatHistory(chat.id, fromMessageId, 0, 100, false))
+            while (scanned < 10_000) {
+                val pageLimit = minOf(100, 10_000 - scanned)
+                val page = c.send(TdApi.GetChatHistory(chat.id, fromMessageId, 0, pageLimit, false))
                 if (page.messages.isEmpty()) break
 
                 // TDLib returns history newest-first. Always move to the smallest ID
@@ -794,6 +797,7 @@ class TelegramActivity : FragmentActivity() {
                     status.text = "«${chat.title}» · перевірено ${scanned} повідомлень · знайдено ${videosByMessage.size} відео"
                 }
 
+                if (scanned >= 10_000) break
                 // TDLib may return fewer than 100 messages even when older history exists.
                 // Continue until the cursor stops moving; never treat a short page as end-of-history.
                 if (nextCursor <= 0L || nextCursor >= previousCursor) break
@@ -923,10 +927,11 @@ class TelegramActivity : FragmentActivity() {
         val thumb = entry.thumbnail ?: return
         lifecycleScope.launch {
             try {
-                val downloaded = td?.send(TdApi.DownloadFile(thumb.id, 1, 0, 0, true)) ?: return@launch
+                td?.send(TdApi.DownloadFile(thumb.id, 1, 0, 0, true)) ?: return@launch
+                val downloaded = awaitDownloadedFile(thumb.id) ?: return@launch
                 val path = downloaded.local?.path?.takeIf { it.isNotBlank() } ?: return@launch
                 val bitmap = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
-                if (bitmap != null && !isFinishing) preview.setImageBitmap(bitmap)
+                if (bitmap != null && !isFinishing && preview.isAttachedToWindow) preview.setImageBitmap(bitmap)
             } catch (_: Exception) {}
         }
     }
@@ -1174,14 +1179,32 @@ class TelegramActivity : FragmentActivity() {
     private fun isChatPinned(chat: TdApi.Chat): Boolean =
         getSharedPreferences("chat_pins", MODE_PRIVATE).getStringSet("pinned", emptySet())?.contains(chat.id.toString()) == true
 
+    private suspend fun awaitDownloadedFile(fileId: Int, timeoutMillis: Long = 30_000L): TdApi.File? {
+        val client = td ?: return null
+        val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMillis
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            val file = client.send(TdApi.GetFile(fileId))
+            val local = file.local
+            val path = local?.path
+            if (local?.isDownloadingCompleted == true && !path.isNullOrBlank() &&
+                withContext(Dispatchers.IO) { java.io.File(path).isFile }) return file
+            if (local?.isDownloadingActive != true && local?.isDownloadingCompleted != true) {
+                client.send(TdApi.DownloadFile(fileId, 1, 0, 0, true))
+            }
+            delay(300)
+        }
+        return null
+    }
+
     private fun loadChatAvatar(chat: TdApi.Chat, target: ImageView) {
         val photo = chat.photo?.small ?: return
         lifecycleScope.launch {
             try {
-                val file = td?.send(TdApi.DownloadFile(photo.id, 1, 0, 0, true)) ?: return@launch
+                td?.send(TdApi.DownloadFile(photo.id, 1, 0, 0, true)) ?: return@launch
+                val file = awaitDownloadedFile(photo.id) ?: return@launch
                 val path = file.local?.path?.takeIf { it.isNotBlank() } ?: return@launch
                 val bitmap = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
-                if (bitmap != null && !isFinishing) {
+                if (bitmap != null && !isFinishing && target.isAttachedToWindow) {
                     target.setImageBitmap(bitmap)
                     target.visibility = View.VISIBLE
                 }
