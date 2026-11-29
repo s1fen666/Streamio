@@ -12,6 +12,7 @@
         android:layout_width="640dp"
         android:layout_height="match_parent"
         android:layout_marginTop="-10dp"
+        android:visibility="gone"
         android:background="@drawable/bg_player_metadata_scrim_netflix"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
