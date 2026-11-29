@@ -56,6 +56,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private lateinit var overlay: FrameLayout
     private lateinit var playButton: TextView
+    private var cloudPlayButton: ImageView? = null
     private lateinit var progressIndicator: ProgressBar
     private lateinit var lockBadge: TextView
     private var screenLocked = false
@@ -125,7 +126,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
                 return true
             }
         })
-        videoView.setOnTouchListener { _, event -> videoGestures.onTouchEvent(event) }
+        videoView.setOnTouchListener { _, event -> videoGestures.onTouchEvent(event); false }
         root.addView(videoView, FrameLayout.LayoutParams(-1, -1))
         // Mask the SurfaceView while its first Telegram frame is being composed.
         // This prevents a transient white surface from flashing over the video.
@@ -211,6 +212,10 @@ class FullscreenPlayerActivity : ComponentActivity() {
             LinearLayout.LayoutParams(0, dp(42), 1.15f).apply { rightMargin = dp(8) })
         options.addView(option("Кадр") { toggleResize() }, LinearLayout.LayoutParams(0, dp(42), .8f))
         bottom.addView(options)
+        // Telegram now uses CloudStream's actual controller layout; keep the legacy overlay hidden.
+        top.visibility = View.GONE
+        center.visibility = View.GONE
+        bottom.visibility = View.GONE
         overlay.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             setMargins(dp(10), 0, dp(10), dp(10))
         })
@@ -258,6 +263,22 @@ class FullscreenPlayerActivity : ComponentActivity() {
         })
         setContentView(root)
         hideSystemBars()
+        videoView.setControllerShowTimeoutMs(0)
+        videoView.setControllerHideOnTouch(false)
+        videoView.showController()
+        cloudPlayButton = videoView.findViewById<ImageView>(R.id.player_pause_play)
+        cloudPlayButton?.setOnClickListener { togglePlay() }
+        speedButton = videoView.findViewById<TextView>(R.id.player_speed_btt) ?: speedButton
+        timerButton = videoView.findViewById<TextView>(R.id.player_sleep_timer_btt) ?: timerButton
+        titleView = videoView.findViewById<TextView>(R.id.player_video_title) ?: titleView
+        videoView.findViewById<View>(R.id.player_rew)?.setOnClickListener { seekBy(-10) }
+        videoView.findViewById<View>(R.id.player_ffwd)?.setOnClickListener { seekBy(10) }
+        videoView.findViewById<View>(R.id.player_lock)?.setOnClickListener { toggleScreenLock() }
+        videoView.findViewById<View>(R.id.player_speed_btt)?.setOnClickListener { chooseSpeed() }
+        videoView.findViewById<View>(R.id.player_sleep_timer_btt)?.setOnClickListener { chooseSleepTimer() }
+        videoView.findViewById<View>(R.id.player_rotate_btt)?.setOnClickListener { toggleOrientation() }
+        videoView.findViewById<View>(R.id.player_resize_btt)?.setOnClickListener { toggleResize() }
+        videoView.findViewById<View>(R.id.player_tracks_btt)?.setOnClickListener { chooseSubtitleTrack() }
         ViewCompat.requestApplyInsets(root)
 
         val subtitleArray = runCatching {
@@ -329,6 +350,9 @@ class FullscreenPlayerActivity : ComponentActivity() {
                 }
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playButton.text = if (isPlaying) "Ⅱ" else "▶"
+                    cloudPlayButton?.setImageResource(
+                        if (isPlaying) R.drawable.netflix_pause else R.drawable.netflix_play
+                    )
                     if (!isPlaying) savePlaybackPosition(true)
                     updatePlaybackIndicator()
                     updatePictureInPictureParams()
@@ -456,6 +480,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
                 speedIndex = which
                 player?.setPlaybackParameters(PlaybackParameters(speeds[which]))
                 speedButton.text = names[which]
+                videoView.findViewById<TextView>(R.id.player_speed_btt)?.text = names[which]
                 dialog.dismiss()
             }.setNegativeButton("Закрити", null).show()
     }
@@ -738,6 +763,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
                 sleepTimer?.cancel()
                 sleepTimer = null
                 timerButton.text = "Таймер"
+                videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = getString(R.string.player_sleep_timer)
             }
             .setPositiveButton("Запустити") { _, _ -> startSleepTimer(picker.value) }
             .show()
@@ -747,12 +773,17 @@ class FullscreenPlayerActivity : ComponentActivity() {
         if (minutes <= 0) return
         sleepTimer?.cancel()
         timerButton.text = String.format(Locale.US, "%02d:00", minutes)
+        videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = timerButton.text
         sleepTimer = PlaybackSleepTimer(
-            onTimerTick = { remaining -> timerButton.text = remaining },
+            onTimerTick = { remaining ->
+                timerButton.text = remaining
+                videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = remaining
+            },
             onTimerFinished = {
                 player?.pause()
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 timerButton.text = "Таймер"
+                videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = getString(R.string.player_sleep_timer)
                 sleepTimer = null
                 showControls()
                 Toast.makeText(
@@ -776,12 +807,14 @@ class FullscreenPlayerActivity : ComponentActivity() {
         return String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
     }
     private fun showControls() {
+        videoView.showController()
         overlay.visibility = View.VISIBLE
         overlay.animate().cancel()
         overlay.alpha = 1f
         scheduleHide()
     }
     private fun hideControls() {
+        videoView.hideController()
         overlay.animate().alpha(0f).setDuration(220).withEndAction { overlay.visibility = View.GONE }.start()
     }
     private fun scheduleHide() {
@@ -845,6 +878,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
         if (isInPictureInPictureMode) {
             handler.removeCallbacks(hideTask)
             overlay.visibility = View.GONE
+            videoView.hideController()
         } else if (::overlay.isInitialized) showControls()
     }
     private fun hideSystemBars() {

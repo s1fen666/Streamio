@@ -7,5 +7,8 @@
     app:surface_type="surface_view"
     app:shutter_background_color="@android:color/black"
     app:keep_content_on_player_reset="true"
-    app:use_controller="false"
+    app:controller_layout_id="@layout/player_custom_layout"
+    app:use_controller="true"
+    app:hide_on_touch="false"
+    app:show_timeout="0"
     app:resize_mode="fit" />
