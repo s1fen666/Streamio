@@ -1,5 +1,6 @@
 package com.lagradost.cloudstream3
 
+import com.example.telegramplayer.StreamioSmartCache
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Dialog
@@ -1204,6 +1205,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         setNavigationBarColorCompat(R.attr.primaryGrayBackground)
         updateLocale()
         super.onCreate(savedInstanceState)
+        // Smart Cache only prunes old disposable cache files; user data and downloads are untouched.
+        Thread({ StreamioSmartCache.trim(cacheDir) }, "streamio-smart-cache").start()
         try {
             if (isCastApiAvailable()) {
                 CastContext.getSharedInstance(this) { it.run() }
