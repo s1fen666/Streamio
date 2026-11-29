@@ -509,7 +509,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
     }
     private fun toggleOrientation() {
         requestedOrientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         showControls()
     }
     private fun toggleResize() {
@@ -770,7 +770,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(8), dp(22), 0)
             addView(label(
-                "Поставити відтворення на паузу через заданий час. Дозвіл адміністратора не потрібен.",
+                "Після завершення таймера відео зупиниться, а екран заблокується. Android попросить дозвіл адміністратора пристрою.",
                 13f, 0xFFD4C8F5.toInt()
             ))
             addView(picker, LinearLayout.LayoutParams(-1, dp(148)))
@@ -794,6 +794,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
 
     private fun startSleepTimer(minutes: Int) {
         if (minutes <= 0) return
+        StreamioScreenLocker.requestAdmin(this)
         sleepTimer?.cancel()
         timerButton.text = String.format(Locale.US, "%02d:00", minutes)
         videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = timerButton.text
@@ -804,16 +805,19 @@ class FullscreenPlayerActivity : ComponentActivity() {
             },
             onTimerFinished = {
                 player?.pause()
+                val screenLocked = StreamioScreenLocker.lockNow(this@FullscreenPlayerActivity)
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 timerButton.text = "Таймер"
                 videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = getString(R.string.player_sleep_timer)
                 sleepTimer = null
-                showControls()
-                Toast.makeText(
-                    this@FullscreenPlayerActivity,
-                    "Таймер сну завершився — відтворення зупинено",
-                    Toast.LENGTH_LONG
-                ).show()
+                if (!screenLocked) {
+                    showControls()
+                    Toast.makeText(
+                        this@FullscreenPlayerActivity,
+                        "Відео зупинено. Щоб вимикати екран, дозволь Streamio блокувати пристрій у налаштуваннях адміністратора.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         ).also { it.start(minutes) }
     }
