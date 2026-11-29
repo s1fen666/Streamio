@@ -53,13 +53,20 @@ jobs:
         SIGNING_STORE_FILE: ${{ runner.temp }}/streamio-release.jks
       run: ./gradlew assemblePrereleaseDebug lint check
 
+    - name: Upload Streamio APK
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: Streamio-APK
+        path: app/build/outputs/apk/prerelease/debug/*.apk
+        if-no-files-found: warn
+
     - name: Upload Build and Lint Reports
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: pull-request-build
+        name: build-reports
         path: |
-          app/build/outputs/apk/prerelease/debug/*.apk
           app/build/reports/lint-results-prereleaseDebug.html
           app/build/intermediates/lint_intermediate_text_report/prereleaseDebug/lintReportPrereleaseDebug/lint-results-prereleaseDebug.txt
         if-no-files-found: warn
