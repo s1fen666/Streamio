@@ -53,6 +53,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
+@androidx.media3.common.util.UnstableApi
 class FullscreenPlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private lateinit var overlay: FrameLayout
