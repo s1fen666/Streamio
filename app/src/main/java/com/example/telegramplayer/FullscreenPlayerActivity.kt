@@ -275,6 +275,27 @@ class FullscreenPlayerActivity : ComponentActivity() {
         cloudPlayButton?.setOnClickListener { togglePlay() }
         speedButton = videoView.findViewById<TextView>(R.id.player_speed_btt) ?: speedButton
         timerButton = videoView.findViewById<TextView>(R.id.player_sleep_timer_btt) ?: timerButton
+        sleepTimer = PlaybackSleepTimer(
+            this, "telegram",
+            onTimerTick = { remaining ->
+                timerButton.text = remaining
+                videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = remaining
+            },
+            onTimerFinished = {
+                player?.pause()
+                val screenLocked = StreamioScreenLocker.lockNow(this@FullscreenPlayerActivity)
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                timerButton.text = "Таймер"
+                videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = getString(R.string.player_sleep_timer)
+                sleepTimer = null
+                if (!screenLocked) {
+                    showControls()
+                    Toast.makeText(this@FullscreenPlayerActivity,
+                        "Відео зупинено. Щоб вимикати екран, дозволь Streamio блокувати пристрій у налаштуваннях адміністратора.",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
+        ).also { it.restore() }
         titleView = videoView.findViewById<TextView>(R.id.player_video_title) ?: titleView
         titleView.text = intent.getStringExtra("video_title")?.takeIf { it.isNotBlank() } ?: "Зараз відтворюється"
         speedButton.text = "1.0×"
@@ -802,6 +823,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
         timerButton.text = String.format(Locale.US, "%02d:00", minutes)
         videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = timerButton.text
         sleepTimer = PlaybackSleepTimer(
+            this, "telegram",
             onTimerTick = { remaining ->
                 timerButton.text = remaining
                 videoView.findViewById<TextView>(R.id.player_sleep_timer_btt)?.text = remaining
@@ -932,7 +954,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
     override fun onStop() { savePlaybackPosition(true); super.onStop() }
     override fun onDestroy() {
         savePlaybackPosition(true)
-        handler.removeCallbacksAndMessages(null); sleepTimer?.cancel(); player?.release(); player = null
+        handler.removeCallbacksAndMessages(null); sleepTimer?.pause(); player?.release(); player = null
         super.onDestroy()
     }
 }
