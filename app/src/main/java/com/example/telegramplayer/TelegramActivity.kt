@@ -82,11 +82,30 @@ class TelegramActivity : FragmentActivity() {
             insets
         }
         ViewCompat.requestApplyInsets(root)
-        root.addView(TextView(this).apply {
-            text = "Streamio"; textSize = 20f
-            setTextColor(0xFFBBA5F5.toInt()); typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(20), dp(18), dp(20), dp(8))
-        })
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(8))
+        }
+        val backToCloudStream = TextView(this).apply {
+            text = "‹  CLOUDSTREAM"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFFBBA5F5.toInt())
+            setPadding(dp(10), dp(12), dp(14), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { finish() }
+        }
+        header.addView(backToCloudStream)
+        header.addView(TextView(this).apply {
+            text = "Streamio"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(header)
         status = TextView(this).apply {
             text = "Підключення до Telegram"; textSize = 13f
             setTextColor(0xFFBBA5F5.toInt()); setPadding(dp(20), 0, dp(20), dp(14))
