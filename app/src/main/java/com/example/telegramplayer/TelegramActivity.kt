@@ -887,11 +887,53 @@ class TelegramActivity : FragmentActivity() {
         val search = field("Пошук за назвою відео або файлу")
         body.addView(search)
         var selectedDateKey: String? = null
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        fun renderVideos() {
+            results.removeAllViews()
+            val query = search.text?.toString()?.trim().orEmpty()
+            val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val filtered = videos.filter { entry ->
+                val matchesTitle = query.isBlank() || entry.title.contains(query, ignoreCase = true)
+                val matchesDate = selectedDateKey == null ||
+                    dateFormat.format(Date(entry.date * 1000L)) == selectedDateKey
+                matchesTitle && matchesDate
+            }.sortedWith(compareByDescending<VideoEntry> { it.date }.thenByDescending { it.messageId })
+
+            status.text = "${chat.title} · ${filtered.size} із ${videos.size} відео"
+            if (filtered.isEmpty()) {
+                results.addView(note("За цими параметрами відео не знайдено. Спробуй іншу назву або дату."))
+            } else {
+                val headingFormat = SimpleDateFormat("d MMMM yyyy", Locale("uk"))
+                val days = filtered.groupBy { dateFormat.format(Date(it.date * 1000L)) }
+                for ((_, dayVideos) in days) {
+                    results.addView(TextView(this).apply {
+                        text = headingFormat.format(Date(dayVideos.first().date * 1000L)).uppercase(Locale("uk"))
+                        textSize = 12f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(0xFFC4A4FF.toInt())
+                        setPadding(dp(4), dp(18), dp(4), dp(10))
+                    })
+                    val albumGroups = dayVideos.groupBy { entry ->
+                        if (entry.albumId != 0L) "album:${entry.albumId}" else "message:${entry.messageId}"
+                    }
+                    for (group in albumGroups.values) {
+                        val ordered = group.sortedBy { it.messageId }
+                        ordered.forEachIndexed { index, entry ->
+                            val albumLabel = if (ordered.size > 1) "Відео ${index + 1} із ${ordered.size}" else null
+                            addVideoCard(entry, albumLabel, filtered, chat.title, results)
+                        }
+                    }
+                }
+            }
+        }
+
         val filterRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val dateButton = button("📅  УСІ ДАТИ") {
+        lateinit var dateButton: TextView
+        dateButton = button("📅  УСІ ДАТИ") {
             val today = java.util.Calendar.getInstance()
             android.app.DatePickerDialog(
                 this,
@@ -918,49 +960,7 @@ class TelegramActivity : FragmentActivity() {
         filterRow.addView(dateButton)
         filterRow.addView(clearButton)
         body.addView(filterRow)
-
-        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(results)
-
-        fun renderVideos() {
-            results.removeAllViews()
-            val query = search.text?.toString()?.trim().orEmpty()
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val filtered = videos.filter { entry ->
-                val matchesTitle = query.isBlank() || entry.title.contains(query, ignoreCase = true)
-                val matchesDate = selectedDateKey == null ||
-                    dateFormat.format(Date(entry.date * 1000L)) == selectedDateKey
-                matchesTitle && matchesDate
-            }.sortedWith(compareByDescending<VideoEntry> { it.date }.thenByDescending { it.messageId })
-
-            status.text = "${chat.title} · ${filtered.size} із ${videos.size} відео"
-            if (filtered.isEmpty()) {
-                results.addView(note("За цими параметрами відео не знайдено. Спробуй іншу назву або дату."))
-                return
-            }
-
-            val headingFormat = SimpleDateFormat("d MMMM yyyy", Locale("uk"))
-            val days = filtered.groupBy { dateFormat.format(Date(it.date * 1000L)) }
-            for ((_, dayVideos) in days) {
-                results.addView(TextView(this).apply {
-                    text = headingFormat.format(Date(dayVideos.first().date * 1000L)).uppercase(Locale("uk"))
-                    textSize = 12f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(0xFFC4A4FF.toInt())
-                    setPadding(dp(4), dp(18), dp(4), dp(10))
-                })
-                val albumGroups = dayVideos.groupBy { entry ->
-                    if (entry.albumId != 0L) "album:${entry.albumId}" else "message:${entry.messageId}"
-                }
-                for (group in albumGroups.values) {
-                    val ordered = group.sortedBy { it.messageId }
-                    ordered.forEachIndexed { index, entry ->
-                        val albumLabel = if (ordered.size > 1) "Відео ${index + 1} із ${ordered.size}" else null
-                        addVideoCard(entry, albumLabel, filtered, chat.title, results)
-                    }
-                }
-            }
-        }
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
