@@ -106,47 +106,44 @@ object InAppUpdater {
             app.get(url, headers = headers).text
         ).toList()
 
-        val versionRegex = Regex("""(.*?((\d+)\.(\d+)\.(\d+))\.apk)""")
-        val versionRegexLocal = Regex("""(.*?((\d+)\.(\d+)\.(\d+)).*)""")
-        val foundList = response.filter { rel ->
-            !rel.prerelease
-        }.sortedWith(compareBy { release ->
-            release.assets.firstOrNull { it.contentType == "application/vnd.android.package-archive" }?.name?.let { it1 ->
-                versionRegex.find(it1)?.groupValues?.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                }
-            }
-        }).toList()
+        // Stable Streamio releases use semantic version tags (v1.0.1, v1.0.2, ...).
+        // Select the highest valid stable tag rather than relying on APK filenames.
+        val versionRegex = Regex("""^v?(\\d+)\\.(\\d+)\\.(\\d+)$""")
+        val found = response
+            .filter { !it.prerelease && versionRegex.matches(it.tagName) }
+            .sortedWith(compareBy<GithubRelease>(
+                { versionRegex.matchEntire(it.tagName)!!.groupValues[1].toInt() },
+                { versionRegex.matchEntire(it.tagName)!!.groupValues[2].toInt() },
+                { versionRegex.matchEntire(it.tagName)!!.groupValues[3].toInt() }
+            ))
+            .lastOrNull()
+            ?: return Update(false, null, null, null, null)
 
-        val found = foundList.lastOrNull()
-        val foundAsset = found?.assets?.getOrNull(0)
-        val foundVersion = foundAsset?.name?.let { versionRegex.find(it) }
+        val foundAsset = found.assets.firstOrNull {
+            it.contentType == "application/vnd.android.package-archive" &&
+                it.browserDownloadUrl.isNotBlank()
+        } ?: return Update(false, null, null, null, null)
 
-        if (foundVersion == null) {
-            return Update(false, null, null, null, null)
-        }
+        val latestVersion = versionRegex.matchEntire(found.tagName)
+            ?: return Update(false, null, null, null, null)
+        val currentVersionName = packageName?.let {
+            packageManager.getPackageInfo(it, 0).versionName
+        } ?: return Update(false, null, null, null, null)
+        val currentVersion = Regex("""^(\\d+)\\.(\\d+)\\.(\\d+).*$""")
+            .find(currentVersionName)
+            ?: return Update(false, null, null, null, null)
 
-        val currentVersion = packageName?.let {
-            packageManager.getPackageInfo(it, 0)
-        }
-
-        val shouldUpdate = if (foundAsset.browserDownloadUrl.isBlank()) {
-            false
-        } else {
-            currentVersion?.versionName?.let { versionName ->
-                versionRegexLocal.find(versionName)?.groupValues?.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                }
-            }?.compareTo(
-                foundVersion.groupValues.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                })!! < 0
-        }
+        val currentParts = currentVersion.groupValues.drop(1).take(3).map { it.toInt() }
+        val latestParts = latestVersion.groupValues.drop(1).take(3).map { it.toInt() }
+        val comparison = compareValuesBy(
+            currentParts, latestParts,
+            { it[0] }, { it[1] }, { it[2] }
+        )
 
         return Update(
-            shouldUpdate,
+            comparison < 0,
             foundAsset.browserDownloadUrl,
-            foundVersion.groupValues[2],
+            found.tagName.removePrefix("v"),
             found.body,
             found.nodeId,
             releaseFound = true
