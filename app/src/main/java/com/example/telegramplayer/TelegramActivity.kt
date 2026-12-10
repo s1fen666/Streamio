@@ -836,7 +836,8 @@ class TelegramActivity : FragmentActivity() {
         val caption = messageCaption(message)
         fun title(fileName: String, fallback: String): String {
             val raw = caption?.takeIf { it.isNotBlank() } ?: fileName.trim()
-            val withoutExtension = raw.substringBeforeLast('.', raw)
+            val extension = raw.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            val withoutExtension = if (extension in setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "mpeg", "mpg", "ts")) raw.substringBeforeLast('.') else raw
             val cleaned = withoutExtension
                 .replace(Regex("(?i)^(video|file|document|vid)[-_ ]*"), "")
                 .replace(Regex("[_\\.]+"), " ")
