@@ -61,6 +61,7 @@ class TelegramActivity : FragmentActivity() {
     private var hasCachedChats = false
     private var showingSubPage = false
     private var chatHistoryJob: Job? = null
+    private var telegramScrollView: ScrollView? = null
 
     private data class VideoEntry(
         val file: TdApi.File,
@@ -114,6 +115,7 @@ class TelegramActivity : FragmentActivity() {
         }
         root.addView(status)
         val scroll = ScrollView(this)
+        telegramScrollView = scroll
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(24)) }
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -831,36 +833,44 @@ class TelegramActivity : FragmentActivity() {
     }
 
     private fun extractVideo(message: TdApi.Message): VideoEntry? {
+        val caption = messageCaption(message)
+        fun title(fileName: String, fallback: String): String {
+            val raw = caption?.takeIf { it.isNotBlank() } ?: fileName.trim()
+            val withoutExtension = raw.substringBeforeLast('.', raw)
+            val cleaned = withoutExtension
+                .replace(Regex("(?i)^(video|file|document|vid)[-_ ]*"), "")
+                .replace(Regex("[_\\.]+"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim(' ', '-', '_', '.')
+            val letters = cleaned.count { it.isLetter() }
+            val digits = cleaned.count { it.isDigit() }
+            return if (cleaned.length >= 3 && letters >= 3 && letters >= digits) cleaned.take(100) else fallback
+        }
+        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.date * 1000L))
         return when (val content = message.content) {
             is TdApi.MessageVideo -> {
                 val video = content.video
-                VideoEntry(video.video, video.fileName.ifBlank { messageCaption(message) ?: "Відео" },
-                    message.date, video.duration, video.thumbnail?.file, message.id, message.mediaAlbumId)
+                VideoEntry(video.video, title(video.fileName, "Відео · $time"), message.date, video.duration, video.thumbnail?.file, message.id, message.mediaAlbumId)
             }
             is TdApi.MessageDocument -> {
                 val doc = content.document
                 val name = doc.fileName.trim()
                 val mime = doc.mimeType.trim().lowercase(Locale.ROOT)
-                val videoExtension = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in
-                    setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "mpeg", "mpg", "ts")
-                // Some Telegram clients label MP4 attachments as application/octet-stream.
+                val videoExtension = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "mpeg", "mpg", "ts")
                 if (!mime.startsWith("video/") && !videoExtension) null
-                else VideoEntry(doc.document, name.ifBlank { messageCaption(message) ?: "Відео" },
-                    message.date, 0, doc.thumbnail?.file, message.id, message.mediaAlbumId)
+                else VideoEntry(doc.document, title(name, "Відео · $time"), message.date, 0, doc.thumbnail?.file, message.id, message.mediaAlbumId)
             }
             is TdApi.MessageVideoNote -> {
                 val note = content.videoNote
-                VideoEntry(note.video, "Відеоповідомлення", message.date, note.duration, note.thumbnail?.file, message.id, message.mediaAlbumId)
+                VideoEntry(note.video, "Відеоповідомлення · $time", message.date, note.duration, note.thumbnail?.file, message.id, message.mediaAlbumId)
             }
             is TdApi.MessageAnimation -> {
                 val animation = content.animation
-                val name = animation.fileName.ifBlank { messageCaption(message) ?: "Анімація / MP4" }
-                VideoEntry(animation.animation, name, message.date, animation.duration, animation.thumbnail?.file, message.id, message.mediaAlbumId)
+                VideoEntry(animation.animation, title(animation.fileName, "Анімація · $time"), message.date, animation.duration, animation.thumbnail?.file, message.id, message.mediaAlbumId)
             }
             else -> null
         }
     }
-
     private fun messageCaption(message: TdApi.Message): String? {
         val text = when (val content = message.content) {
             is TdApi.MessageVideo -> content.caption.text
@@ -889,34 +899,39 @@ class TelegramActivity : FragmentActivity() {
         var selectedDateKey: String? = null
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        fun renderVideos() {
+        fun renderVideos(scrollToSelectedDate: Boolean = false) {
             results.removeAllViews()
             val query = search.text?.toString()?.trim().orEmpty()
             val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val filtered = videos.filter { entry ->
-                val matchesTitle = query.isBlank() || entry.title.contains(query, ignoreCase = true)
-                val matchesDate = selectedDateKey == null ||
-                    dateFormat.format(Date(entry.date * 1000L)) == selectedDateKey
-                matchesTitle && matchesDate
-            }.sortedWith(compareByDescending<VideoEntry> { it.date }.thenByDescending { it.messageId })
-
-            status.text = "${chat.title} · ${filtered.size} із ${videos.size} відео"
+            // Date selection is a jump point in the timeline, not a filter.
+            val filtered = videos.filter { entry -> query.isBlank() || entry.title.contains(query, ignoreCase = true) }
+                .sortedWith(compareByDescending<VideoEntry> { it.date }.thenByDescending { it.messageId })
+            status.text = if (selectedDateKey == null) "${chat.title} · ${filtered.size} із ${videos.size} відео · усі дати"
+                else "${chat.title} · уся стрічка · перехід до ${selectedDateKey}"
             if (filtered.isEmpty()) {
-                results.addView(note("За цими параметрами відео не знайдено. Спробуй іншу назву або дату."))
+                results.addView(note("Відео за таким запитом не знайдено. Спробуй іншу назву."))
             } else {
                 val headingFormat = SimpleDateFormat("d MMMM yyyy", Locale("uk"))
                 val days = filtered.groupBy { dateFormat.format(Date(it.date * 1000L)) }
-                for ((_, dayVideos) in days) {
-                    results.addView(TextView(this).apply {
-                        text = headingFormat.format(Date(dayVideos.first().date * 1000L)).uppercase(Locale("uk"))
+                val targetDay = selectedDateKey?.let { selected ->
+                    if (days.containsKey(selected)) selected else {
+                        val selectedMillis = dateFormat.parse(selected)?.time ?: 0L
+                        days.keys.minByOrNull { key -> kotlin.math.abs((dateFormat.parse(key)?.time ?: Long.MAX_VALUE) - selectedMillis) }
+                    }
+                }
+                var targetHeader: TextView? = null
+                for ((dayKey, dayVideos) in days) {
+                    val header = TextView(this).apply {
+                        text = headingFormat.format(Date(dayVideos.first().date * 1000L)).uppercase(Locale("uk")) + if (dayKey == targetDay) "  ·  ОБРАНА ДАТА" else ""
                         textSize = 12f
                         typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(0xFFC4A4FF.toInt())
-                        setPadding(dp(4), dp(18), dp(4), dp(10))
-                    })
-                    val albumGroups = dayVideos.groupBy { entry ->
-                        if (entry.albumId != 0L) "album:${entry.albumId}" else "message:${entry.messageId}"
+                        setTextColor(if (dayKey == targetDay) Color.WHITE else 0xFFC4A4FF.toInt())
+                        setPadding(dp(10), dp(13), dp(10), dp(10))
+                        if (dayKey == targetDay) background = rounded(0xFF49316E.toInt(), 10)
                     }
+                    if (dayKey == targetDay) targetHeader = header
+                    results.addView(header)
+                    val albumGroups = dayVideos.groupBy { entry -> if (entry.albumId != 0L) "album:${entry.albumId}" else "message:${entry.messageId}" }
                     for (group in albumGroups.values) {
                         val ordered = group.sortedBy { it.messageId }
                         ordered.forEachIndexed { index, entry ->
@@ -925,22 +940,24 @@ class TelegramActivity : FragmentActivity() {
                         }
                     }
                 }
+                if (scrollToSelectedDate && targetHeader != null) {
+                    results.post { telegramScrollView?.smoothScrollTo(0, results.top + targetHeader!!.top) }
+                }
             }
         }
-
         val filterRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         lateinit var dateButton: TextView
-        dateButton = button("📅  УСІ ДАТИ") {
+        dateButton = button("📅  ПЕРЕЙТИ ДО ДАТИ") {
             val today = java.util.Calendar.getInstance()
             android.app.DatePickerDialog(
                 this,
                 { _, year, month, day ->
                     selectedDateKey = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day)
                     dateButton.text = "📅  %02d.%02d.%04d".format(Locale.getDefault(), day, month + 1, year)
-                    renderVideos()
+                    renderVideos(scrollToSelectedDate = true)
                 },
                 today.get(java.util.Calendar.YEAR),
                 today.get(java.util.Calendar.MONTH),
@@ -951,7 +968,7 @@ class TelegramActivity : FragmentActivity() {
         }
         val clearButton = button("СКИНУТИ") {
             selectedDateKey = null
-            dateButton.text = "📅  УСІ ДАТИ"
+            dateButton.text = "📅  ПЕРЕЙТИ ДО ДАТИ"
             search.setText("")
             renderVideos()
         }
