@@ -178,7 +178,7 @@ object InAppUpdater {
         Log.d(LOG_TAG, "Fetched GitHub tag: $updateCommitHash")
 
         return Update(
-            currentCommitHash() != updateCommitHash,
+            currentCommitHash().take(7) != updateCommitHash,
             foundAsset.browserDownloadUrl,
             updateCommitHash,
             found.body,
