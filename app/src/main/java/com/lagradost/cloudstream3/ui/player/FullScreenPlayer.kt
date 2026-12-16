@@ -1658,8 +1658,15 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     private fun toggleRotate() {
-        activity?.let {
-            toggleOrientationWithSensor(it)
+        activity?.let { act ->
+            // Manual rotate must lock to the selected orientation, not enable
+            // sensor rotation (which immediately lets the device auto-rotate again).
+            val target = if (act.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
+            act.requestedOrientation = target
             rotatedManually = true
         }
     }
