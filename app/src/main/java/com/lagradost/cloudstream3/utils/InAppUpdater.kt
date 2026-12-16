@@ -129,7 +129,7 @@ object InAppUpdater {
         val currentVersionName = packageName?.let {
             packageManager.getPackageInfo(it, 0).versionName
         } ?: return Update(false, null, null, null, null)
-        val currentVersion = Regex("""^(\\d+)\\.(\\d+)\\.(\\d+).*$""")
+        val currentVersion = Regex("""^(\d+)\.(\d+)\.(\d+).*$""")
             .find(currentVersionName)
             ?: return Update(false, null, null, null, null)
 
