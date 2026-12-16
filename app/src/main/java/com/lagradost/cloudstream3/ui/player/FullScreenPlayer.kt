@@ -427,6 +427,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     private fun updateOrientation(ignoreDynamicOrientation: Boolean = false) {
+        if (rotatedManually && !ignoreDynamicOrientation) return
         activity?.apply {
             if (lockRotation) {
                 if (isLocked) {
