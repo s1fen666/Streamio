@@ -845,7 +845,7 @@ class TelegramActivity : FragmentActivity() {
                 .trim(' ', '-', '_', '.')
             val letters = cleaned.count { it.isLetter() }
             val digits = cleaned.count { it.isDigit() }
-            return if (cleaned.length >= 3 && letters >= 3 && letters >= digits) cleaned.take(100) else fallback
+            return if (cleaned.length >= 3 && letters >= 2 && (letters >= digits || digits >= 4)) cleaned.take(100) else fallback
         }
         val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.date * 1000L))
         return when (val content = message.content) {
