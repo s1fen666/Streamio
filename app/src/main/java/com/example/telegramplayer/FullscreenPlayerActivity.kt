@@ -83,6 +83,8 @@ class FullscreenPlayerActivity : ComponentActivity() {
     private val hideTask = Runnable { if (player?.isPlaying == true) hideControls() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Start in portrait and keep orientation fixed until the user presses Rotate.
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setBackgroundDrawableResource(android.R.color.black)
