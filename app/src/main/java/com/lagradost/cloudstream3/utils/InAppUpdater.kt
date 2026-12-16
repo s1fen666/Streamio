@@ -108,7 +108,7 @@ object InAppUpdater {
 
         // Stable Streamio releases use semantic version tags (v1.0.1, v1.0.2, ...).
         // Select the highest valid stable tag rather than relying on APK filenames.
-        val versionRegex = Regex("""^v?(\\d+)\\.(\\d+)\\.(\\d+)$""")
+        val versionRegex = Regex("""^v?(\d+)\.(\d+)\.(\d+)$""")
         val found = response
             .filter { !it.prerelease && versionRegex.matches(it.tagName) }
             .sortedWith(compareBy<GithubRelease>(
