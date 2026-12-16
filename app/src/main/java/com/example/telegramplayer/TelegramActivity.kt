@@ -70,7 +70,8 @@ class TelegramActivity : FragmentActivity() {
         val duration: Int,
         val thumbnail: TdApi.File?,
         val messageId: Long,
-        val albumId: Long
+        val albumId: Long,
+        val searchText: String = title
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -835,23 +836,32 @@ class TelegramActivity : FragmentActivity() {
     private fun extractVideo(message: TdApi.Message): VideoEntry? {
         val caption = messageCaption(message)
         fun title(fileName: String, fallback: String): String {
-            val raw = caption?.takeIf { it.isNotBlank() } ?: fileName.trim()
-            val extension = raw.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            val withoutExtension = if (extension in setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "mpeg", "mpg", "ts")) raw.substringBeforeLast('.') else raw
-            val cleaned = withoutExtension
-                .replace(Regex("(?i)^(video|file|document|vid)[-_ ]*"), "")
-                .replace(Regex("[_\\.]+"), " ")
-                .replace(Regex("\\s+"), " ")
-                .trim(' ', '-', '_', '.')
-            val letters = cleaned.count { it.isLetter() }
-            val digits = cleaned.count { it.isDigit() }
-            return if (cleaned.length >= 3 && letters >= 2 && (letters >= digits || digits >= 4)) cleaned.take(100) else fallback
+            fun clean(value: String): String {
+                val trimmed = value.trim()
+                val extension = trimmed.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                val withoutExtension = if (extension in setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "mpeg", "mpg", "ts")) trimmed.substringBeforeLast('.') else trimmed
+                return withoutExtension
+                    .replace(Regex("[_\\.]+"), " ")
+                    .replace(Regex("\\s+"), " ")
+                    .trim(' ', '-', '_', '.')
+                    .take(100)
+            }
+            val fileTitle = clean(fileName)
+            val captionTitle = clean(caption.orEmpty())
+            // Keep numeric and mixed letter/number filenames; they are often the
+            // actual identifiers used by Telegram channels and must remain searchable.
+            val usableFile = fileTitle.takeIf {
+                it.length >= 2 && !it.equals("video", true) &&
+                    !it.equals("file", true) && !it.equals("document", true)
+            }
+            val usableCaption = captionTitle.takeIf { it.length >= 2 }
+            return (usableFile ?: usableCaption ?: fallback)
         }
         val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.date * 1000L))
         return when (val content = message.content) {
             is TdApi.MessageVideo -> {
                 val video = content.video
-                VideoEntry(video.video, title(video.fileName, "Відео · $time"), message.date, video.duration, video.thumbnail?.file, message.id, message.mediaAlbumId)
+                VideoEntry(video.video, title(video.fileName, "Відео · $time"), message.date, video.duration, video.thumbnail?.file, message.id, message.mediaAlbumId, listOf(video.fileName, caption.orEmpty()).joinToString(" "))
             }
             is TdApi.MessageDocument -> {
                 val doc = content.document
@@ -859,7 +869,7 @@ class TelegramActivity : FragmentActivity() {
                 val mime = doc.mimeType.trim().lowercase(Locale.ROOT)
                 val videoExtension = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "mpeg", "mpg", "ts")
                 if (!mime.startsWith("video/") && !videoExtension) null
-                else VideoEntry(doc.document, title(name, "Відео · $time"), message.date, 0, doc.thumbnail?.file, message.id, message.mediaAlbumId)
+                else VideoEntry(doc.document, title(name, "Відео · $time"), message.date, 0, doc.thumbnail?.file, message.id, message.mediaAlbumId, listOf(name, caption.orEmpty()).joinToString(" "))
             }
             is TdApi.MessageVideoNote -> {
                 val note = content.videoNote
@@ -867,7 +877,7 @@ class TelegramActivity : FragmentActivity() {
             }
             is TdApi.MessageAnimation -> {
                 val animation = content.animation
-                VideoEntry(animation.animation, title(animation.fileName, "Анімація · $time"), message.date, animation.duration, animation.thumbnail?.file, message.id, message.mediaAlbumId)
+                VideoEntry(animation.animation, title(animation.fileName, "Анімація · $time"), message.date, animation.duration, animation.thumbnail?.file, message.id, message.mediaAlbumId, listOf(animation.fileName, caption.orEmpty()).joinToString(" "))
             }
             else -> null
         }
@@ -905,7 +915,7 @@ class TelegramActivity : FragmentActivity() {
             val query = search.text?.toString()?.trim().orEmpty()
             val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             // Date selection is a jump point in the timeline, not a filter.
-            val filtered = videos.filter { entry -> query.isBlank() || entry.title.contains(query, ignoreCase = true) }
+            val filtered = videos.filter { entry -> query.isBlank() || (entry.title.contains(query, ignoreCase = true) || entry.searchText.contains(query, ignoreCase = true)) }
                 .sortedWith(compareByDescending<VideoEntry> { it.date }.thenByDescending { it.messageId })
             status.text = if (selectedDateKey == null) "${chat.title} · ${filtered.size} із ${videos.size} відео · усі дати"
                 else "${chat.title} · уся стрічка · перехід до ${selectedDateKey}"
