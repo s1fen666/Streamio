@@ -131,7 +131,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
                 return true
             }
         })
-        videoView.setOnTouchListener { _, event -> videoGestures.onTouchEvent(event); false }
+        videoView.setOnTouchListener { _, event -> if (screenLocked) true else { videoGestures.onTouchEvent(event); false } }
         root.addView(videoView, FrameLayout.LayoutParams(-1, -1))
         // Mask the SurfaceView while its first Telegram frame is being composed.
         // This prevents a transient white surface from flashing over the video.
@@ -467,7 +467,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
             savePlaybackPosition(true)
             handler.removeCallbacks(hideTask)
             videoView.hideController()
-            overlay.visibility = View.VISIBLE
+            overlay.visibility = View.GONE
             overlay.alpha = 1f
             lockBadge.visibility = View.VISIBLE
             Toast.makeText(this, "Екран заблоковано. Натисни на верхню плашку для розблокування.", Toast.LENGTH_SHORT).show()
@@ -533,7 +533,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
     }
     private fun toggleOrientation() {
         requestedOrientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         showControls()
     }
     private fun toggleResize() {
