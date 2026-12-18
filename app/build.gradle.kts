@@ -269,6 +269,7 @@ dependencies {
 
     // Design & UI
     implementation(libs.preference.ktx)
+    implementation("androidx.documentfile:documentfile:1.0.1")
     implementation(libs.material)
     implementation(libs.constraintlayout)
 
