@@ -71,7 +71,7 @@ jobs:
 
     - name: Check that this commit is still the latest streamio commit
       id: release_head
-      if: success() && steps.release_head.outputs.is_latest == 'true' && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      if: success() && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       run: |
         git fetch origin streamio --quiet
         branch_sha="$(git rev-parse FETCH_HEAD)"
