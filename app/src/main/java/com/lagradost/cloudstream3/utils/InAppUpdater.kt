@@ -112,7 +112,7 @@ object InAppUpdater {
             app.get(url, headers = headers).text
         )
 
-        val versionRegex = Regex("""^v?(\\d+)\\.(\\d+)\\.(\\d+)$""")
+        val versionRegex = Regex("""^v?(\d+)\.(\d+)\.(\d+)$""")
         val latestVersion = versionRegex.matchEntire(found.tagName)
             ?: return Update(false, null, null, null, null)
         val foundAsset = found.assets.firstOrNull {
