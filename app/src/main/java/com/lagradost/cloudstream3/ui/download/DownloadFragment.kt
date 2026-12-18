@@ -57,6 +57,7 @@ import java.net.URI
 
 const val DOWNLOAD_NAVIGATE_TO = "downloadpage"
 
+@androidx.media3.common.util.UnstableApi
 class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
     BaseFragment.BindingCreator.Inflate(FragmentDownloadsBinding::inflate)
 ) {
