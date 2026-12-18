@@ -55,6 +55,7 @@ class TelegramActivity : FragmentActivity() {
     private var cachedChats: List<TdApi.Chat> = emptyList()
     private var hasCachedChats = false
     private var showingSubPage = false
+    private var openDownloadsOnReady = false
     private var chatHistoryJob: Job? = null
     private var telegramScrollView: ScrollView? = null
 
@@ -71,6 +72,7 @@ class TelegramActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openDownloadsOnReady = intent.getBooleanExtra("open_downloads", false)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0xFF100B20.toInt()
         window.navigationBarColor = 0xFF100B20.toInt()
@@ -636,6 +638,11 @@ class TelegramActivity : FragmentActivity() {
     }
 
     private fun showChats(items: List<TdApi.Chat>) {
+        if (openDownloadsOnReady) {
+            openDownloadsOnReady = false
+            showDownloadedVideos()
+            return
+        }
         showingSubPage = false
         cachedChats = items
         hasCachedChats = items.isNotEmpty()
@@ -1391,7 +1398,7 @@ class TelegramActivity : FragmentActivity() {
             setPadding(dp(3), dp(12), dp(3), dp(6))
         })
         val entries = LocalVideoLibrary.downloads(this)
-        body.addView(note("Відео збережені у пам’яті Streamio та доступні без інтернету. Займають місце у сховищі застосунку."))
+        body.addView(note("Відео збережені у вибраній у CloudStream папці завантажень і доступні без інтернету."))
         entries.forEach { entry ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1413,15 +1420,21 @@ class TelegramActivity : FragmentActivity() {
                 setPadding(0, dp(5), 0, 0)
             })
             card.setOnClickListener {
-                val file = java.io.File(entry.path)
-                if (!file.isFile) {
-                    toast("Файл не знайдено. Завантаж його повторно.")
-                    return@setOnClickListener
+                val savedUri = if (entry.path.startsWith("content://")) {
+                    android.net.Uri.parse(entry.path)
+                } else {
+                    val file = java.io.File(entry.path)
+                    if (!file.isFile) {
+                        toast("Файл не знайдено. Завантаж його повторно.")
+                        return@setOnClickListener
+                    }
+                    android.net.Uri.fromFile(file)
                 }
                 startActivity(android.content.Intent(this, FullscreenPlayerActivity::class.java).apply {
-                    data = android.net.Uri.fromFile(file)
+                    data = savedUri
                     putExtra("video_title", entry.title)
                     putExtra("chat_title", entry.chat)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 })
             }
             card.setOnLongClickListener {
@@ -1429,7 +1442,11 @@ class TelegramActivity : FragmentActivity() {
                     .setMessage("Видалити завантажений файл із пристрою?")
                     .setNegativeButton("Скасувати", null)
                     .setPositiveButton("Видалити") { _, _ ->
-                        java.io.File(entry.path).delete()
+                        if (entry.path.startsWith("content://")) {
+                            runCatching { contentResolver.delete(android.net.Uri.parse(entry.path), null, null) }
+                        } else {
+                            java.io.File(entry.path).delete()
+                        }
                         showDownloadedVideos()
                         toast("Файл видалено")
                     }.show()
