@@ -758,9 +758,9 @@ class PlayerView @JvmOverloads constructor(
      * Host fragments call this from [Callbacks.playerDimensionsLoaded] to apply rotation.
      */
     fun dynamicOrientation(): Int {
-        if (isLayout(TV or EMULATOR)) return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (isLayout(TV or EMULATOR)) return ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
         return if (autoPlayerRotateEnabled && isVerticalOrientation)
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
