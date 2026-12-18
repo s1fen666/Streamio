@@ -4,6 +4,7 @@ import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.utils.PlaybackSleepTimer
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Typeface
@@ -46,6 +47,8 @@ import org.json.JSONObject
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.PreferenceManager
+import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -792,13 +795,49 @@ class FullscreenPlayerActivity : ComponentActivity() {
                 detailsView.text = formatDownloadBytes(source.length())
                 progress.isIndeterminate = true
 
-                val folder = File(filesDir, "offline").apply { mkdirs() }
-                val safeName = (titleView.text.toString().replace(Regex("[^A-Za-z0-9А-Яа-яІіЇїЄєҐґ._ -]"), "_")
-                    .take(70).ifBlank { "video" } + "_" + fileId + ".mp4")
-                val destination = File(folder, safeName)
-                withContext(Dispatchers.IO) { source.copyTo(destination, overwrite = true) }
+                val prefs = PreferenceManager.getDefaultSharedPreferences(this@FullscreenPlayerActivity)
+                val selectedPath = prefs.getString(getString(R.string.download_path_key), null)
+                val extension = source.extension.takeIf { it.isNotBlank() }?.let { ".$it" } ?: ".mp4"
+                val baseName = titleView.text.toString()
+                    .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    .trim()
+                    .take(100)
+                    .ifBlank { "Telegram_video" }
+                val fileName = "${baseName}_${fileId}${extension}"
+                val savedPath = withContext(Dispatchers.IO) {
+                    if (!selectedPath.isNullOrBlank() && selectedPath.startsWith("content://")) {
+                        val treeUri = Uri.parse(selectedPath)
+                        val directory = DocumentFile.fromTreeUri(this@FullscreenPlayerActivity, treeUri)
+                            ?: throw IllegalStateException("Не вдалося відкрити вибрану папку завантажень")
+                        if (!directory.canWrite()) throw IllegalStateException("Немає дозволу на запис у вибрану папку")
+                        directory.findFile(fileName)?.delete()
+                        val mime = android.webkit.MimeTypeMap.getSingleton()
+                            .getMimeTypeFromExtension(extension.removePrefix(".")) ?: "video/mp4"
+                        val target = directory.createFile(mime, fileName)
+                            ?: throw IllegalStateException("Не вдалося створити файл у вибраній папці")
+                        val output = contentResolver.openOutputStream(target.uri, "w")
+                            ?: throw IllegalStateException("Не вдалося відкрити файл для запису")
+                        source.inputStream().use { input -> output.use { input.copyTo(it) } }
+                        target.uri.toString()
+                    } else {
+                        val folder = if (!selectedPath.isNullOrBlank()) {
+                            File(selectedPath)
+                        } else {
+                            File(filesDir, "offline")
+                        }
+                        if (!folder.exists() && !folder.mkdirs()) {
+                            throw IllegalStateException("Не вдалося створити папку завантажень")
+                        }
+                        if (!folder.isDirectory || !folder.canWrite()) {
+                            throw IllegalStateException("Немає доступу до вибраної папки завантажень")
+                        }
+                        val destination = File(folder, fileName)
+                        source.copyTo(destination, overwrite = true)
+                        destination.absolutePath
+                    }
+                }
                 LocalVideoLibrary.addDownload(this@FullscreenPlayerActivity, uri.toString(),
-                    destination.absolutePath, titleView.text.toString(),
+                    savedPath, titleView.text.toString(),
                     intent.getStringExtra("chat_title") ?: "Telegram")
                 dialog.dismiss()
                 Toast.makeText(this@FullscreenPlayerActivity, "Збережено для офлайн-перегляду", Toast.LENGTH_LONG).show()
