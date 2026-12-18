@@ -100,36 +100,30 @@ object InAppUpdater {
     }
 
     private suspend fun Activity.getReleaseUpdate(): Update {
-        val url = "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/releases"
-        val headers = mapOf("Accept" to "application/vnd.github.v3+json")
-        val response = parseJson<Array<GithubRelease>>(
+        // Use GitHub's dedicated latest-stable endpoint and bypass intermediary caches.
+        // The releases list endpoint can return a stale page and make the app offer an older APK.
+        val url = "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/releases/latest?cache_bust=${System.currentTimeMillis()}"
+        val headers = mapOf(
+            "Accept" to "application/vnd.github.v3+json",
+            "Cache-Control" to "no-cache",
+            "Pragma" to "no-cache"
+        )
+        val found = parseJson<GithubRelease>(
             app.get(url, headers = headers).text
-        ).toList()
+        )
 
-        // Stable Streamio releases use semantic version tags (v1.0.1, v1.0.2, ...).
-        // Select the highest valid stable tag rather than relying on APK filenames.
-        val versionRegex = Regex("""^v?(\d+)\.(\d+)\.(\d+)$""")
-        val found = response
-            .filter { !it.prerelease && versionRegex.matches(it.tagName) }
-            .sortedWith(compareBy<GithubRelease>(
-                { versionRegex.matchEntire(it.tagName)!!.groupValues[1].toInt() },
-                { versionRegex.matchEntire(it.tagName)!!.groupValues[2].toInt() },
-                { versionRegex.matchEntire(it.tagName)!!.groupValues[3].toInt() }
-            ))
-            .lastOrNull()
+        val versionRegex = Regex("""^v?(\\d+)\\.(\\d+)\\.(\\d+)$""")
+        val latestVersion = versionRegex.matchEntire(found.tagName)
             ?: return Update(false, null, null, null, null)
-
         val foundAsset = found.assets.firstOrNull {
             it.contentType == "application/vnd.android.package-archive" &&
                 it.browserDownloadUrl.isNotBlank()
         } ?: return Update(false, null, null, null, null)
 
-        val latestVersion = versionRegex.matchEntire(found.tagName)
-            ?: return Update(false, null, null, null, null)
         val currentVersionName = packageName?.let {
             packageManager.getPackageInfo(it, 0).versionName
         } ?: return Update(false, null, null, null, null)
-        val currentVersion = Regex("""^(\d+)\.(\d+)\.(\d+).*$""")
+        val currentVersion = Regex("""^(\\d+)\\.(\\d+)\\.(\\d+).*$""")
             .find(currentVersionName)
             ?: return Update(false, null, null, null, null)
 
@@ -139,6 +133,8 @@ object InAppUpdater {
             currentParts, latestParts,
             { it[0] }, { it[1] }, { it[2] }
         )
+
+        Log.d(LOG_TAG, "Stable update check: installed=$currentVersionName latest=${found.tagName}")
 
         return Update(
             comparison < 0,
