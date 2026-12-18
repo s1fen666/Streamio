@@ -62,6 +62,16 @@ object LocalVideoLibrary {
 
     fun downloads(context: Context): List<DownloadEntry> = readDownloads(context)
 
+    fun removeDownload(context: Context, path: String) {
+        val entries = readDownloads(context).filterNot { it.path == path }
+        val array = JSONArray()
+        entries.forEach { e ->
+            array.put(JSONObject().put("uri", e.uri).put("path", e.path).put("title", e.title)
+                .put("chat", e.chat).put("time", e.time))
+        }
+        prefs(context).edit().putString("downloads", array.toString()).apply()
+    }
+
     private fun readDownloads(context: Context): MutableList<DownloadEntry> {
         return try {
             val array = JSONArray(prefs(context).getString("downloads", "[]") ?: "[]")
