@@ -675,6 +675,18 @@ class FullscreenPlayerActivity : ComponentActivity() {
 
 
 
+    private fun formatDownloadBytes(bytes: Long): String {
+        if (bytes <= 0L) return "0 Б"
+        val units = arrayOf("Б", "КБ", "МБ", "ГБ", "ТБ")
+        var value = bytes.toDouble()
+        var unit = 0
+        while (value >= 1024.0 && unit < units.lastIndex) {
+            value /= 1024.0
+            unit++
+        }
+        return String.format(Locale.getDefault(), "%.1f %s", value, units[unit])
+    }
+
     private fun downloadForOffline(uri: android.net.Uri?) {
         if (uri == null || uri.scheme != "tdstream") {
             Toast.makeText(this, "Це відео вже не є потоком Telegram", Toast.LENGTH_SHORT).show()
@@ -690,26 +702,96 @@ class FullscreenPlayerActivity : ComponentActivity() {
             Toast.makeText(this, "Спочатку підключи Telegram", Toast.LENGTH_LONG).show()
             return
         }
-        Toast.makeText(this, "Завантаження відео розпочато…", Toast.LENGTH_LONG).show()
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(12), dp(22), dp(8))
+        }
+        val percentView = TextView(this).apply {
+            text = "Підготовка завантаження…"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+        }
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            max = 1000
+            this.progress = 0
+        }
+        val detailsView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFFB9ACD2.toInt())
+            setPadding(0, dp(10), 0, 0)
+        }
+        panel.addView(percentView)
+        panel.addView(progress, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(12) })
+        panel.addView(detailsView)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Завантаження відео")
+            .setView(panel)
+            .setNegativeButton("Згорнути", null)
+            .create()
+        dialog.setCancelable(false)
+        dialog.show()
+
         lifecycleScope.launch {
             try {
-                val started = client.send(org.drinkless.tdlib.TdApi.DownloadFile(fileId, 32, 0, 0, false))
-                val completed = withContext(Dispatchers.IO) {
-                    var current = started
-                    repeat(900) {
-                        if (current.local?.isDownloadingCompleted == true) return@withContext current
-                        delay(1000)
-                        current = client.send(org.drinkless.tdlib.TdApi.GetFile(fileId))
-                        if (current.local?.isDownloadingCompleted == true) return@withContext current
-                        if (current.local?.isDownloadingActive != true && it > 2) {
-                            client.send(org.drinkless.tdlib.TdApi.DownloadFile(fileId, 32, 0, 0, false))
-                        }
+                var current = client.send(org.drinkless.tdlib.TdApi.DownloadFile(fileId, 32, 0, 0, false))
+                var previousBytes = current.local?.downloadedSize ?: 0L
+                var previousAt = android.os.SystemClock.elapsedRealtime()
+                var speedBytesPerSecond = 0.0
+                val deadline = android.os.SystemClock.elapsedRealtime() + 900_000L
+
+                while (current.local?.isDownloadingCompleted != true) {
+                    val local = current.local
+                    val downloaded = local?.downloadedSize ?: 0L
+                    val total = current.size.takeIf { it > 0L }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val elapsed = (now - previousAt).coerceAtLeast(1L)
+                    if (downloaded >= previousBytes) {
+                        val instantSpeed = (downloaded - previousBytes) * 1000.0 / elapsed
+                        speedBytesPerSecond = if (speedBytesPerSecond == 0.0) instantSpeed
+                            else speedBytesPerSecond * 0.65 + instantSpeed * 0.35
                     }
-                    throw IllegalStateException("Завантаження триває довше очікуваного. Перевір інтернет і спробуй ще раз.")
+                    previousBytes = downloaded
+                    previousAt = now
+
+                    if (total != null) {
+                        val percent = ((downloaded * 1000L) / total).coerceIn(0L, 1000L).toInt()
+                        progress.isIndeterminate = false
+                        progress.progress = percent
+                        percentView.text = "Завантажено ${percent / 10.0}%"
+                    } else {
+                        progress.isIndeterminate = true
+                        percentView.text = "Завантаження…"
+                    }
+                    val speedText = "${formatDownloadBytes(speedBytesPerSecond.toLong())}/с"
+                    val remaining = if (total != null && total > downloaded && speedBytesPerSecond > 1.0) {
+                        val seconds = ((total - downloaded) / speedBytesPerSecond).toLong()
+                        val minutes = seconds / 60
+                        val secs = seconds % 60
+                        if (minutes > 0) " · залишилось ${minutes} хв ${secs} с" else " · залишилось ${secs} с"
+                    } else ""
+                    detailsView.text = "${formatDownloadBytes(downloaded)}${total?.let { " / ${formatDownloadBytes(it)}" } ?: ""}\nШвидкість: ${speedText}${remaining}"
+
+                    if (current.local?.isDownloadingCompleted == true) break
+                    if (android.os.SystemClock.elapsedRealtime() > deadline) {
+                        throw IllegalStateException("Завантаження триває надто довго. Перевір інтернет і спробуй ще раз.")
+                    }
+                    delay(500)
+                    current = client.send(org.drinkless.tdlib.TdApi.GetFile(fileId))
+                    if (current.local?.isDownloadingActive != true && current.local?.isDownloadingCompleted != true) {
+                        client.send(org.drinkless.tdlib.TdApi.DownloadFile(fileId, 32, 0, 0, false))
+                    }
                 }
+
+                val completed = client.send(org.drinkless.tdlib.TdApi.GetFile(fileId))
                 val source = completed.local?.path?.takeIf { it.isNotBlank() }?.let(::File)
                     ?: throw IllegalStateException("TDLib не повернула локальний файл")
                 if (!source.isFile || source.length() <= 0L) throw IllegalStateException("Завантажений файл порожній")
+                percentView.text = "Завантаження завершено · збереження у бібліотеку…"
+                detailsView.text = formatDownloadBytes(source.length())
+                progress.isIndeterminate = true
+
                 val folder = File(filesDir, "offline").apply { mkdirs() }
                 val safeName = (titleView.text.toString().replace(Regex("[^A-Za-z0-9А-Яа-яІіЇїЄєҐґ._ -]"), "_")
                     .take(70).ifBlank { "video" } + "_" + fileId + ".mp4")
@@ -718,8 +800,10 @@ class FullscreenPlayerActivity : ComponentActivity() {
                 LocalVideoLibrary.addDownload(this@FullscreenPlayerActivity, uri.toString(),
                     destination.absolutePath, titleView.text.toString(),
                     intent.getStringExtra("chat_title") ?: "Telegram")
+                dialog.dismiss()
                 Toast.makeText(this@FullscreenPlayerActivity, "Збережено для офлайн-перегляду", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
+                dialog.dismiss()
                 Toast.makeText(this@FullscreenPlayerActivity,
                     "Не вдалося завантажити: ${e.message ?: "помилка TDLib"}", Toast.LENGTH_LONG).show()
             }
