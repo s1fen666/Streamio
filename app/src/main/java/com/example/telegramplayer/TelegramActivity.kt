@@ -1447,6 +1447,7 @@ class TelegramActivity : FragmentActivity() {
                         } else {
                             java.io.File(entry.path).delete()
                         }
+                        LocalVideoLibrary.removeDownload(this, entry.path)
                         showDownloadedVideos()
                         toast("Файл видалено")
                     }.show()
