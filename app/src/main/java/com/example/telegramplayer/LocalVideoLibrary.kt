@@ -69,7 +69,7 @@ object LocalVideoLibrary {
                 val item = array.getJSONObject(i)
                 DownloadEntry(item.optString("uri"), item.optString("path"), item.optString("title"),
                     item.optString("chat"), item.optLong("time"))
-            }.filter { it.path.isNotBlank() && java.io.File(it.path).isFile }.toMutableList()
+            }.filter { it.path.isNotBlank() }.toMutableList()
         } catch (_: Exception) { mutableListOf() }
     }
 
