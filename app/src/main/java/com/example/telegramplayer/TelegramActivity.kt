@@ -23,9 +23,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
-import androidx.biometric.BiometricPrompt
-import androidx.biometric.BiometricManager
-import androidx.core.content.ContextCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
@@ -46,8 +43,6 @@ import java.util.Locale
 @androidx.media3.common.util.UnstableApi
 class TelegramActivity : FragmentActivity() {
     private var td: TdClient? = null
-    private var biometricPrompt: BiometricPrompt? = null
-    private var unlockPromptShown = false
     private lateinit var body: LinearLayout
     private lateinit var status: TextView
     private var apiId: android.widget.EditText? = null
@@ -138,55 +133,11 @@ class TelegramActivity : FragmentActivity() {
         val activeHash = if (savedId > 0 && savedHash.isNotBlank()) savedHash else defaultHash
         if (activeId > 0 && activeHash.isNotBlank()) {
             prefs.edit().putString("id", activeId.toString()).putString("hash", activeHash).apply()
-            if (prefs.getBoolean("telegram_authorized", false)) {
-                authenticateWithBiometric(activeId, activeHash)
-            } else {
-                connect(activeId, activeHash)
-            }
+            // Reuse the saved Telegram session directly; do not require device biometrics.
+            connect(activeId, activeHash)
         } else {
             credentials()
         }
-    }
-
-    private fun authenticateWithBiometric(id: Int, hash: String) {
-        if (unlockPromptShown) return
-        unlockPromptShown = true
-        status.text = "ОЧІКУЮ ПІДТВЕРДЖЕННЯ ВЛАСНИКА"
-        body.removeAllViews()
-        body.addView(note("Підтверди особу відбитком пальця або PIN-кодом телефона, щоб відкрити Telegram-плеєр."))
-        val executor = ContextCompat.getMainExecutor(this)
-        biometricPrompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                super.onAuthenticationSucceeded(result)
-                connect(id, hash)
-            }
-
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                super.onAuthenticationError(errorCode, errString)
-                if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
-                    errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
-                    errorCode == BiometricPrompt.ERROR_CANCELED) {
-                    finish()
-                } else {
-                    toast("Не вдалося підтвердити особу: $errString")
-                    finish()
-                }
-            }
-
-            override fun onAuthenticationFailed() {
-                super.onAuthenticationFailed()
-                toast("Відбиток не розпізнано. Спробуй ще раз.")
-            }
-        })
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Розблокувати плеєр")
-            .setSubtitle("Підтверди вхід відбитком пальця або PIN-кодом телефона")
-            .setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            )
-            .build()
-        biometricPrompt?.authenticate(promptInfo)
     }
 
     private fun credentials() {
