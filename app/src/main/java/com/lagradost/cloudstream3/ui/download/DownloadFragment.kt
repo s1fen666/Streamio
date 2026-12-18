@@ -19,6 +19,8 @@ import androidx.core.view.isVisible
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.activityViewModels
 import com.lagradost.cloudstream3.CommonActivity.showToast
+import com.example.telegramplayer.LocalVideoLibrary
+import com.example.telegramplayer.TelegramActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.FragmentDownloadsBinding
 import com.lagradost.cloudstream3.databinding.StreamInputBinding
@@ -93,7 +95,9 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
             when (cards) {
                 is Resource.Success -> {
                     (binding.downloadList.adapter as? DownloadAdapter)?.submitList(cards.value)
-                    binding.textNoDownloads.isVisible = cards.value.isEmpty()
+                    val telegramCount = LocalVideoLibrary.downloads(binding.root.context).size
+                    binding.textNoDownloads.isVisible = cards.value.isEmpty() && telegramCount == 0
+                    binding.telegramDownloadsButton.text = "Telegram · завантаження ($telegramCount)"
                     binding.downloadLoading.isVisible = false
                     binding.downloadList.isVisible = true
                 }
@@ -185,6 +189,7 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
             adapter?.setIsMultiDeleteState(isMultiDeleteState)
             binding.downloadDeleteAppbar.isVisible = isMultiDeleteState
             binding.downloadAppbar.isGone = isMultiDeleteState
+            binding.telegramDownloadsButton.isGone = isMultiDeleteState
 
             if (selection == null) {
                 activity?.detachBackPressedCallback("Downloads")
@@ -229,6 +234,10 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
                 nextRight = FOCUS_SELF,
                 nextDown = R.id.download_queue_button,
             )
+        }
+
+        binding.telegramDownloadsButton.setOnClickListener {
+            startActivity(Intent(requireContext(), TelegramActivity::class.java).putExtra("open_downloads", true))
         }
 
         binding.apply {
