@@ -371,29 +371,16 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     private fun restoreOrientationWithSensor(activity: Activity) {
-        val currentOrientation = activity.resources.configuration.orientation
-        val orientation = when (currentOrientation) {
-            Configuration.ORIENTATION_LANDSCAPE ->
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-
-            Configuration.ORIENTATION_PORTRAIT ->
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-
-            else -> playerHostView?.dynamicOrientation() ?: return
-        }
-        activity.requestedOrientation = orientation
+        // SCREEN_ORIENTATION_USER respects Android's Auto-rotate setting.
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
     }
 
     private fun toggleOrientationWithSensor(activity: Activity) {
-        val currentOrientation = activity.resources.configuration.orientation
-        val orientation: Int = when (currentOrientation) {
-            Configuration.ORIENTATION_LANDSCAPE ->
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-
-            Configuration.ORIENTATION_PORTRAIT ->
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-
-            else -> playerHostView?.dynamicOrientation() ?: return
+        // A manual rotate is an explicit choice and must stay fixed until changed again.
+        val orientation = when (activity.resources.configuration.orientation) {
+            Configuration.ORIENTATION_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            Configuration.ORIENTATION_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            else -> return
         }
         activity.requestedOrientation = orientation
     }
