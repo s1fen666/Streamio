@@ -786,27 +786,10 @@ class TelegramActivity : FragmentActivity() {
 
     private fun extractVideo(message: TdApi.Message): VideoEntry? {
         val caption = messageCaption(message)
+        // Keep Telegram's original filename exactly as provided by TDLib.
+        // Do not strip extensions, replace separators, or truncate long names.
         fun title(fileName: String, fallback: String): String {
-            fun clean(value: String): String {
-                val trimmed = value.trim()
-                val extension = trimmed.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                val withoutExtension = if (extension in setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "mpeg", "mpg", "ts")) trimmed.substringBeforeLast('.') else trimmed
-                return withoutExtension
-                    .replace(Regex("[_\\.]+"), " ")
-                    .replace(Regex("\\s+"), " ")
-                    .trim(' ', '-', '_', '.')
-                    .take(100)
-            }
-            val fileTitle = clean(fileName)
-            val captionTitle = clean(caption.orEmpty())
-            // Keep numeric and mixed letter/number filenames; they are often the
-            // actual identifiers used by Telegram channels and must remain searchable.
-            val usableFile = fileTitle.takeIf {
-                it.length >= 2 && !it.equals("video", true) &&
-                    !it.equals("file", true) && !it.equals("document", true)
-            }
-            val usableCaption = captionTitle.takeIf { it.length >= 2 }
-            return (usableFile ?: usableCaption ?: fallback)
+            return fileName.takeIf { it.isNotBlank() } ?: caption?.takeIf { it.isNotBlank() } ?: fallback
         }
         val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.date * 1000L))
         return when (val content = message.content) {
