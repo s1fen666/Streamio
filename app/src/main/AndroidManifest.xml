@@ -111,7 +111,7 @@
         <activity android:name="com.example.telegramplayer.TelegramActivity" android:exported="false" />
         <activity android:name="com.example.telegramplayer.FullscreenPlayerActivity"
             android:exported="false" android:supportsPictureInPicture="true"
-            android:screenOrientation="sensor"
+            android:screenOrientation="user"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
         <service android:name="com.example.telegramplayer.StreamioDownloadService"
@@ -176,7 +176,7 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="false"
             android:launchMode="singleTask"
-            android:screenOrientation="sensor"
+            android:screenOrientation="user"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true" />
 
