@@ -133,7 +133,15 @@ class FullscreenPlayerActivity : ComponentActivity() {
                 return true
             }
         })
-        videoView.setOnTouchListener { _, event -> if (screenLocked) true else { videoGestures.onTouchEvent(event); false } }
+        videoView.setOnTouchListener { _, event ->
+            if (screenLocked) {
+                if (event.action == MotionEvent.ACTION_UP) showUnlockBadge()
+                true
+            } else {
+                videoGestures.onTouchEvent(event)
+                false
+            }
+        }
         root.addView(videoView, FrameLayout.LayoutParams(-1, -1))
         // Mask the SurfaceView while its first Telegram frame is being composed.
         // This prevents a transient white surface from flashing over the video.
@@ -251,7 +259,7 @@ class FullscreenPlayerActivity : ComponentActivity() {
         }
         root.addView(progressIndicator, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
         lockBadge = TextView(this).apply {
-            text = "🔒  ЕКРАН ЗАБЛОКОВАНО · НАТИСНИ ДЛЯ РОЗБЛОКУВАННЯ"
+            text = "🔓  РОЗБЛОКУВАТИ"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -463,16 +471,30 @@ class FullscreenPlayerActivity : ComponentActivity() {
         }
     }
 
+    private val hideUnlockBadgeTask = Runnable {
+        if (screenLocked) lockBadge.visibility = View.GONE
+    }
+
+    private fun showUnlockBadge() {
+        if (!screenLocked) return
+        handler.removeCallbacks(hideUnlockBadgeTask)
+        lockBadge.text = "🔓  РОЗБЛОКУВАТИ"
+        lockBadge.visibility = View.VISIBLE
+        lockBadge.bringToFront()
+        handler.postDelayed(hideUnlockBadgeTask, 2500L)
+    }
+
     private fun toggleScreenLock() {
         screenLocked = !screenLocked
+        handler.removeCallbacks(hideUnlockBadgeTask)
         if (screenLocked) {
             savePlaybackPosition(true)
             handler.removeCallbacks(hideTask)
             videoView.hideController()
             overlay.visibility = View.GONE
             overlay.alpha = 1f
-            lockBadge.visibility = View.VISIBLE
-            Toast.makeText(this, "Екран заблоковано. Натисни на верхню плашку для розблокування.", Toast.LENGTH_SHORT).show()
+            lockBadge.visibility = View.GONE
+            Toast.makeText(this, "Керування заблоковано. Торкнися екрана, щоб показати кнопку розблокування.", Toast.LENGTH_SHORT).show()
         } else {
             lockBadge.visibility = View.GONE
             showControls()
@@ -861,6 +883,11 @@ class FullscreenPlayerActivity : ComponentActivity() {
         return String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
     }
     private fun showControls() {
+        if (screenLocked) {
+            videoView.hideController()
+            overlay.visibility = View.GONE
+            return
+        }
         videoView.showController()
         overlay.visibility = View.VISIBLE
         overlay.animate().cancel()
