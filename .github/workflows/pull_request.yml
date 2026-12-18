@@ -1,6 +1,11 @@
 name: Artifact Build
 # Build and publish both Streamio update channels.
 
+# Prevent overlapping builds from publishing older APKs after newer commits.
+concurrency:
+  group: streamio-release-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
   push:
@@ -64,8 +69,21 @@ jobs:
         cp app/build/outputs/apk/stable/release/*.apk "release/Streamio-${STREAMIO_VERSION}.apk"
         cp app/build/outputs/apk/prerelease/release/*.apk "release/Streamio-PRE-${STREAMIO_VERSION}.apk"
 
+    - name: Check that this commit is still the latest streamio commit
+      id: release_head
+      if: success() && steps.release_head.outputs.is_latest == 'true' && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      run: |
+        git fetch origin streamio --quiet
+        branch_sha="$(git rev-parse FETCH_HEAD)"
+        if [ "$branch_sha" = "$GITHUB_SHA" ]; then
+          echo "is_latest=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "is_latest=false" >> "$GITHUB_OUTPUT"
+          echo "Skipping release: a newer streamio commit exists."
+        fi
+
     - name: Move Streamio updater tags
-      if: success() && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      if: success() && steps.release_head.outputs.is_latest == 'true' && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       run: |
         git tag -f "v${STREAMIO_VERSION}" "$GITHUB_SHA"
         git push origin "refs/tags/v${STREAMIO_VERSION}" --force
@@ -73,7 +91,7 @@ jobs:
         git push origin "refs/tags/pre-release" --force
 
     - name: Publish stable APK
-      if: success() && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      if: success() && steps.release_head.outputs.is_latest == 'true' && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       uses: softprops/action-gh-release@v2
       with:
         tag_name: v${{ env.STREAMIO_VERSION }}
@@ -87,7 +105,7 @@ jobs:
         overwrite_files: true
 
     - name: Publish PRE APK
-      if: success() && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      if: success() && steps.release_head.outputs.is_latest == 'true' && env.SIGNING_KEYSTORE_BASE64 != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
       uses: softprops/action-gh-release@v2
       with:
         tag_name: pre-release
