@@ -795,8 +795,9 @@ class FullscreenPlayerActivity : ComponentActivity() {
                 detailsView.text = formatDownloadBytes(source.length())
                 progress.isIndeterminate = true
 
-                val prefs = PreferenceManager.getDefaultSharedPreferences(this@FullscreenPlayerActivity)
-                val selectedPath = prefs.getString(getString(R.string.download_path_key), null)
+                // Keep Telegram offline videos inside Streamio's private app storage.
+                // Files in noBackupFilesDir are not indexed by MediaStore and are not visible in Gallery or file managers.
+                val folder = File(noBackupFilesDir, "telegram_downloads")
                 val extension = source.extension.takeIf { it.isNotBlank() }?.let { ".$it" } ?: ".mp4"
                 val baseName = titleView.text.toString()
                     .replace(Regex("[\\\\/:*?\"<>|]"), "_")
@@ -804,38 +805,16 @@ class FullscreenPlayerActivity : ComponentActivity() {
                     .take(100)
                     .ifBlank { "Telegram_video" }
                 val fileName = "${baseName}_${fileId}${extension}"
-                val savedPath = withContext(Dispatchers.IO) {
-                    if (!selectedPath.isNullOrBlank() && selectedPath.startsWith("content://")) {
-                        val treeUri = Uri.parse(selectedPath)
-                        val directory = DocumentFile.fromTreeUri(this@FullscreenPlayerActivity, treeUri)
-                            ?: throw IllegalStateException("Не вдалося відкрити вибрану папку завантажень")
-                        if (!directory.canWrite()) throw IllegalStateException("Немає дозволу на запис у вибрану папку")
-                        directory.findFile(fileName)?.delete()
-                        val mime = android.webkit.MimeTypeMap.getSingleton()
-                            .getMimeTypeFromExtension(extension.removePrefix(".")) ?: "video/mp4"
-                        val target = directory.createFile(mime, fileName)
-                            ?: throw IllegalStateException("Не вдалося створити файл у вибраній папці")
-                        val output = contentResolver.openOutputStream(target.uri, "w")
-                            ?: throw IllegalStateException("Не вдалося відкрити файл для запису")
-                        source.inputStream().use { input -> output.use { input.copyTo(it) } }
-                        target.uri.toString()
-                    } else {
-                        val folder = if (!selectedPath.isNullOrBlank()) {
-                            File(selectedPath)
-                        } else {
-                            File(filesDir, "offline")
-                        }
-                        if (!folder.exists() && !folder.mkdirs()) {
-                            throw IllegalStateException("Не вдалося створити папку завантажень")
-                        }
-                        if (!folder.isDirectory || !folder.canWrite()) {
-                            throw IllegalStateException("Немає доступу до вибраної папки завантажень")
-                        }
-                        val destination = File(folder, fileName)
-                        source.copyTo(destination, overwrite = true)
-                        destination.absolutePath
+                val destination = withContext(Dispatchers.IO) {
+                    if (!folder.exists() && !folder.mkdirs()) {
+                        throw IllegalStateException("Не вдалося створити внутрішню папку Streamio")
                     }
+                    if (!folder.isDirectory || !folder.canWrite()) {
+                        throw IllegalStateException("Немає доступу до внутрішньої папки Streamio")
+                    }
+                    File(folder, fileName).also { source.copyTo(it, overwrite = true) }
                 }
+                val savedPath = destination.absolutePath
                 LocalVideoLibrary.addDownload(this@FullscreenPlayerActivity, uri.toString(),
                     savedPath, titleView.text.toString(),
                     intent.getStringExtra("chat_title") ?: "Telegram")
