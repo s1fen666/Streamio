@@ -6,15 +6,19 @@ fail() {
   exit 1
 }
 
-# This script runs after the upstream merge. Git's rerere database is enabled
-# before merge by upstream-sync.yml, so previously reviewed conflict resolutions
-# can be replayed automatically on later upstream updates.
+# This script runs after the upstream merge and after the AI adaptation commit.
+# Find the merge commit in HEAD's ancestry instead of assuming HEAD itself is
+# the merge commit. This keeps the upstream comparison valid when adaptation
+# creates one or more ordinary commits on top of the merge.
 
 [[ "$(git rev-parse --is-inside-work-tree)" == "true" ]] || fail "Not inside a Git worktree."
-[[ "$(git rev-list --parents -n 1 HEAD | awk '{print NF}')" -ge 3 ]] || fail "Expected an upstream merge commit."
 
-base="$(git rev-parse HEAD^1)"
-upstream="$(git rev-parse HEAD^2)"
+merge_commit="$(git rev-list --merges -n 1 HEAD)"
+[[ -n "$merge_commit" ]] || fail "No upstream merge commit found in HEAD history."
+[[ "$(git rev-list --parents -n 1 "$merge_commit" | awk '{print NF}')" -ge 3 ]] || fail "The detected upstream merge commit does not have two parents."
+
+base="$(git rev-parse "$merge_commit^1")"
+upstream="$(git rev-parse "$merge_commit^2")"
 report="upstream-adaptation-report.md"
 changed="$(git diff --name-only "$base" "$upstream" | sort -u)"
 
@@ -22,6 +26,7 @@ mkdir -p "$(dirname "$report")"
 {
   echo "# Streamio upstream adaptation report"
   echo
+  echo "- Upstream merge commit: `$merge_commit`"
   echo "- Streamio base: `$base`"
   echo "- CloudStream upstream: `$upstream`"
   echo
