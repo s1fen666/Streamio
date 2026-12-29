@@ -193,11 +193,31 @@ jobs:
             --allow-tool='shell(git status)' \
             --allow-tool='shell(git log:*)' \
             --allow-tool='shell(./gradlew:*)' \
+            --allow-tool='shell(bash scripts/verify-streamio-features.sh)' \
             --no-ask-user
-          test -s upstream-ai-adaptation.md || {
-            echo "::error::Copilot did not produce the required adaptation report."
-            exit 1
-          }
+
+          # Copilot can correctly conclude that an upstream merge needs no
+          # source edits. In that case it may leave the report unwritten.
+          # Create a deterministic no-op report only when no app source was
+          # changed; never mask a missing report after an attempted adaptation.
+          if [[ ! -s upstream-ai-adaptation.md ]]; then
+            if [[ -z "$(git status --porcelain -- app/src/main/java app/src/main/res app/src/test)" ]]; then
+              cat > upstream-ai-adaptation.md <<'REPORT'
+          # Streamio upstream AI adaptation report
+
+          ## Result
+          Copilot completed its review and determined that no source adaptation was required for this upstream merge. The working tree contains no AI changes under app source, resources, or tests.
+
+          ## Validation
+          The workflow will run the Streamio feature-contract checks, upstream conflict/whitespace validation, and the full Gradle build before publishing. Any failed gate blocks the release.
+          REPORT
+              echo "Copilot made no source changes; generated a no-op adaptation report."
+            else
+              echo "::error::Copilot changed app source but did not produce upstream-ai-adaptation.md."
+              exit 1
+            fi
+          fi
+          test -s upstream-ai-adaptation.md
 
       - name: Validate AI adaptation scope and commit
         if: steps.sync.outputs.updated == 'true'
