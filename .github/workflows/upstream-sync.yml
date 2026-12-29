@@ -1,4 +1,5 @@
 name: Upstream CloudStream Sync
+# Trigger sync after fixing adaptation whitespace validation.
 
 on:
   push:
