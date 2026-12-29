@@ -60,5 +60,13 @@ for path in \
   fi
 done
 
-git diff --check "$base" HEAD || fail "Whitespace/conflict-marker validation failed."
+# Upstream commits can contain pre-existing whitespace warnings. Validate only
+# the Copilot adaptation delta, not the upstream merge itself; otherwise
+# harmless upstream trailing whitespace blocks every scheduled sync.
+git diff --check "$merge_commit" HEAD || fail "AI adaptation whitespace/conflict-marker validation failed."
+
+# Also scan the merged source tree for actual conflict markers.
+if git grep -n -E '^(<<<<<<< |=======|>>>>>>> )' HEAD -- app/src/main/java app/src/main/res app/src/test; then
+  fail "Conflict markers found in merged source files."
+fi
 bash scripts/verify-streamio-features.sh
